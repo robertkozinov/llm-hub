@@ -23,6 +23,8 @@ const (
 // A broken or hostile provider must not exhaust gateway memory. A var so tests can lower it.
 var maxResponseBytes int64 = 64 << 20
 
+var _ provider.Adapter = (*Adapter)(nil)
+
 type Adapter struct {
 	client *http.Client
 }
@@ -78,7 +80,6 @@ func (a *Adapter) do(ctx context.Context, c provider.Conn, method, path string, 
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", c.Code, err)
 	}
-	httpReq.Header.Set("Accept", "application/json")
 	if payload != nil {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
@@ -126,18 +127,7 @@ func readUpstreamError(providerCode string, resp *http.Response) *provider.Upstr
 		Message string          `json:"message"`
 	}
 	if json.Unmarshal(data, &envelope) == nil {
-		var obj struct {
-			Message string          `json:"message"`
-			Type    string          `json:"type"`
-			Code    json.RawMessage `json:"code"`
-		}
-		var text string
-		switch {
-		case json.Unmarshal(envelope.Error, &obj) == nil:
-			e.Message, e.Type, e.Code = obj.Message, obj.Type, rawCode(obj.Code)
-		case json.Unmarshal(envelope.Error, &text) == nil:
-			e.Message = text
-		}
+		fillFromError(e, envelope.Error)
 		if e.Message == "" {
 			e.Message = envelope.Message
 		}
@@ -150,6 +140,22 @@ func readUpstreamError(providerCode string, resp *http.Response) *provider.Upstr
 		e.Message = http.StatusText(resp.StatusCode)
 	}
 	return e
+}
+
+// fillFromError reads the value of an "error" key: an OpenAI-style object or a plain string.
+func fillFromError(e *provider.UpstreamError, raw json.RawMessage) {
+	var obj struct {
+		Message string          `json:"message"`
+		Type    string          `json:"type"`
+		Code    json.RawMessage `json:"code"`
+	}
+	var text string
+	switch {
+	case json.Unmarshal(raw, &obj) == nil:
+		e.Message, e.Type, e.Code = obj.Message, obj.Type, rawCode(obj.Code)
+	case json.Unmarshal(raw, &text) == nil:
+		e.Message = text
+	}
 }
 
 // rawCode turns a JSON code ("invalid_api_key", 400 or null) into a string.
