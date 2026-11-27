@@ -177,6 +177,25 @@ func TestContent_StringPartsNull(t *testing.T) {
 	})
 }
 
+// A missing "content" and "content": null mean different things to some clients
+// (a stream delta without content vs. an assistant message with only tool calls).
+func TestMessage_ContentMissingVsNull(t *testing.T) {
+	tests := []string{
+		`{}`,
+		`{"content":null}`,
+		`{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"f","arguments":"{}"}}]}`,
+		`{"tool_calls":[{"index":0,"function":{"arguments":"{\"a\""}}]}`,
+		`{"content":""}`,
+	}
+	for _, in := range tests {
+		t.Run(in, func(t *testing.T) {
+			if _, out := roundTrip[Message](t, in); string(out) != in {
+				t.Errorf("round trip changed the message\n in: %s\nout: %s", in, out)
+			}
+		})
+	}
+}
+
 func TestContentPart_KeepsUnknownFields(t *testing.T) {
 	in := `{"type":"input_audio","input_audio":{"data":"AAA","format":"wav"}}`
 	p, out := roundTrip[ContentPart](t, in)

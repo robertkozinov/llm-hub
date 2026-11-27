@@ -34,17 +34,24 @@ type StreamOptions struct {
 // Message is used both for full messages and for stream deltas.
 type Message struct {
 	Role       string                     `json:"role,omitempty"`
-	Content    Content                    `json:"content"`
+	Content    Content                    `json:"content,omitzero"`
 	Name       string                     `json:"name,omitempty"`
 	ToolCalls  []ToolCall                 `json:"tool_calls,omitempty"`
 	ToolCallID string                     `json:"tool_call_id,omitempty"`
 	Extra      map[string]json.RawMessage `json:"-"` // reasoning_content, refusal, etc.
 }
 
-// Content is a JSON string, an array of parts, or null (both fields nil).
+// Content is a JSON string, an array of parts, or null.
+// The zero value means the key was absent, which is not the same as null:
+// a stream delta without content must not get "content": null.
 type Content struct {
 	Text  *string
 	Parts []ContentPart
+	Null  bool
+}
+
+func (c Content) IsZero() bool {
+	return c.Text == nil && c.Parts == nil && !c.Null
 }
 
 type ContentPart struct {
@@ -164,6 +171,7 @@ func (c *Content) UnmarshalJSON(data []byte) error {
 	*c = Content{}
 	switch {
 	case bytes.Equal(data, []byte("null")):
+		c.Null = true
 		return nil
 	case len(data) > 0 && data[0] == '"':
 		var s string
