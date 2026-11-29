@@ -81,3 +81,45 @@ func TestReader_TruncatedEvent(t *testing.T) {
 		}
 	}
 }
+
+// endless never ends a line, like a broken provider.
+type endless struct{}
+
+func (endless) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'a'
+	}
+	return len(p), nil
+}
+
+func TestReader_EventSizeLimit(t *testing.T) {
+	old := maxEventBytes
+	maxEventBytes = 1 << 10
+	t.Cleanup(func() { maxEventBytes = old })
+
+	line := "data: " + strings.Repeat("x", 300) + "\n"
+	tests := []struct {
+		name    string
+		input   io.Reader
+		wantErr error
+	}{
+		{"line without newline", io.MultiReader(strings.NewReader("data: "), endless{}), ErrEventTooLarge},
+		{"many lines in one event", strings.NewReader(strings.Repeat(line, 5) + "\n"), ErrEventTooLarge},
+		{"several events under the limit each", strings.NewReader(strings.Repeat(line+"\n", 5)), io.EOF},
+		{"comments do not add up", strings.NewReader(strings.Repeat(": "+strings.Repeat("c", 300)+"\n", 10) + line + "\n"), io.EOF},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := NewReader(tt.input)
+			var err error
+			for range 100 {
+				if _, err = r.Next(); err != nil {
+					break
+				}
+			}
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("err = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}

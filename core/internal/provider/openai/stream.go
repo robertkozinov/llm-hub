@@ -7,16 +7,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"time"
 
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/sse"
 )
-
-// If the provider sends no bytes at all for this long, the stream is cut.
-// ResponseHeaderTimeout covers only the wait before the headers. A var so tests can lower it.
-var idleTimeout = 2 * time.Minute
 
 func (a *Adapter) ChatStream(ctx context.Context, c provider.Conn, req *llm.ChatRequest) (provider.Stream, error) {
 	body := *req
@@ -37,16 +32,15 @@ func (a *Adapter) ChatStream(ctx context.Context, c provider.Conn, req *llm.Chat
 		return nil, err
 	}
 
-	s := &stream{
+	idle := watchIdle(resp.Body, cancel)
+	return &stream{
 		provider: c.Code,
 		ctx:      ctx,
 		cancel:   cancel,
 		body:     resp.Body,
-	}
-	idleErr := fmt.Errorf("no data from provider for %s: %w", idleTimeout, context.DeadlineExceeded)
-	s.timer = time.AfterFunc(idleTimeout, func() { cancel(idleErr) })
-	s.events = sse.NewReader(&idleResetReader{r: resp.Body, timer: s.timer, d: idleTimeout})
-	return s, nil
+		idle:     idle,
+		events:   sse.NewReader(idle),
+	}, nil
 }
 
 type stream struct {
@@ -54,7 +48,7 @@ type stream struct {
 	ctx      context.Context
 	cancel   context.CancelCauseFunc
 	body     io.ReadCloser
-	timer    *time.Timer
+	idle     *idleReader
 	events   *sse.Reader
 }
 
@@ -97,7 +91,7 @@ func (s *stream) Recv() (*llm.ChatResponse, error) {
 }
 
 func (s *stream) Close() error {
-	s.timer.Stop()
+	s.idle.Stop()
 	s.cancel(nil)
 	return s.body.Close()
 }
@@ -109,20 +103,4 @@ func (s *stream) wrap(err error) error {
 		err = context.Cause(s.ctx)
 	}
 	return fmt.Errorf("%s: %w", s.provider, err)
-}
-
-// idleResetReader restarts the idle timer on every byte from the provider,
-// including SSE comments like ": keep-alive" that sse.Reader drops.
-type idleResetReader struct {
-	r     io.Reader
-	timer *time.Timer
-	d     time.Duration
-}
-
-func (ir *idleResetReader) Read(p []byte) (int, error) {
-	n, err := ir.r.Read(p)
-	if n > 0 {
-		ir.timer.Reset(ir.d)
-	}
-	return n, err
 }

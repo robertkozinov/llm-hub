@@ -5,8 +5,15 @@ package sse
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"io"
 )
+
+// A provider that never ends a line or an event must not exhaust gateway memory.
+// A var so tests can lower it.
+var maxEventBytes = 32 << 20
+
+var ErrEventTooLarge = errors.New("sse: event is too large")
 
 type Event struct {
 	Event string
@@ -35,8 +42,7 @@ func (r *Reader) Next() (Event, error) {
 	)
 
 	for {
-		// Not bufio.Scanner: its 64 KB line limit is too small for base64 or tool call arguments.
-		line, err := r.br.ReadBytes('\n')
+		line, err := r.readLine(maxEventBytes - len(data))
 		if err != nil {
 			if err == io.EOF {
 				if len(line) == 0 && !started {
@@ -77,6 +83,22 @@ func (r *Reader) Next() (Event, error) {
 			hasData = true
 		case "event":
 			ev.Event = string(value)
+		}
+	}
+}
+
+// readLine is ReadBytes('\n') that gives up after limit bytes.
+// Not bufio.Scanner: its 64 KB line limit is too small for base64 or tool call arguments.
+func (r *Reader) readLine(limit int) ([]byte, error) {
+	var line []byte
+	for {
+		part, err := r.br.ReadSlice('\n')
+		if len(line)+len(part) > limit {
+			return nil, ErrEventTooLarge
+		}
+		line = append(line, part...)
+		if err != bufio.ErrBufferFull {
+			return line, err
 		}
 	}
 }

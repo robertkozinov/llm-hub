@@ -37,31 +37,37 @@ func (a *Adapter) Chat(ctx context.Context, c provider.Conn, req *llm.ChatReques
 	body := *req // only top-level fields are changed, so a shallow copy keeps the caller's request intact
 	body.Stream = false
 
-	resp, err := a.do(ctx, c, http.MethodPost, "/chat/completions", body)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
 	var out llm.ChatResponse
-	if err := decodeBody(resp.Body, &out); err != nil {
-		return nil, fmt.Errorf("%s: %w", c.Code, err)
+	if err := a.fetch(ctx, c, http.MethodPost, "/chat/completions", body, &out); err != nil {
+		return nil, err
 	}
 	return &out, nil
 }
 
 func (a *Adapter) ListModels(ctx context.Context, c provider.Conn) ([]llm.Model, error) {
-	resp, err := a.do(ctx, c, http.MethodGet, "/models", nil)
-	if err != nil {
+	var list llm.ModelList
+	if err := a.fetch(ctx, c, http.MethodGet, "/models", nil, &list); err != nil {
 		return nil, err
+	}
+	return list.Data, nil
+}
+
+// fetch sends a plain (non-stream) request and decodes the JSON response into out.
+func (a *Adapter) fetch(ctx context.Context, c provider.Conn, method, path string, payload, out any) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	resp, err := a.do(ctx, c, method, path, payload)
+	if err != nil {
+		return err
 	}
 	defer resp.Body.Close()
 
-	var list llm.ModelList
-	if err := decodeBody(resp.Body, &list); err != nil {
-		return nil, fmt.Errorf("%s: %w", c.Code, err)
+	body := watchIdle(resp.Body, cancel)
+	defer body.Stop()
+	if err := decodeBody(body, out); err != nil {
+		return fmt.Errorf("%s: %w", c.Code, err) // after an idle cut, net/http reports the cancel cause
 	}
-	return list.Data, nil
+	return nil
 }
 
 // do sends the request and returns the response only for a 2xx status;
