@@ -39,7 +39,7 @@ func (s *server) models(w http.ResponseWriter, r *http.Request) {
 	var failures []string
 	for i, p := range providers {
 		if errs[i] != nil {
-			s.Logger.Warn("list models", "provider", p.Code, "error", errs[i])
+			s.logProviderError("list models", p.Code, errs[i])
 			failures = append(failures, provider.MapError(errs[i]).Message)
 			continue
 		}

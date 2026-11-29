@@ -2,8 +2,12 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -247,5 +251,50 @@ func TestLogs_NoSecretsOrContent(t *testing.T) {
 		if strings.Contains(logs, secret) {
 			t.Errorf("log leaks %q:\n%s", secret, logs)
 		}
+	}
+}
+
+// Provider error messages may quote the API key or the user's text, so they go to the client but never to the log.
+func TestLogs_NoProviderErrorText(t *testing.T) {
+	const secret = "Incorrect API key provided: sk-ab***xyz, request was: my secret diary"
+	errBody := `{"error":{"message":"` + secret + `","type":"invalid_request_error","code":"invalid_api_key"}}`
+	tests := []struct {
+		name     string
+		upstream http.HandlerFunc
+		method   string
+		path     string
+		body     string
+		wantLog  string
+	}{
+		{"plain request", replyJSON(401, errBody), "POST", "/v1/chat/completions", chatBody, "status=401"},
+		{"stream before start", replyJSON(401, errBody), "POST", "/v1/chat/completions", streamBody, "status=401"},
+		{"error event mid-stream", sseUpstream(false, chunk(0, "he"), errBody), "POST", "/v1/chat/completions", streamBody, "code=invalid_api_key"},
+		{"models", replyJSON(500, errBody), "GET", "/v1/models", "", "status=500"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gw := newGateway(t, tt.upstream)
+			_, body := gw.call(t, tt.method, tt.path, tt.body)
+			if !strings.Contains(string(body), "sk-ab***xyz") {
+				t.Errorf("client must still get the provider's message: %s", body)
+			}
+			logs := gw.logs.waitFor(t, tt.wantLog)
+			for _, s := range []string{"sk-ab", "secret diary"} {
+				if strings.Contains(logs, s) {
+					t.Errorf("log leaks %q:\n%s", s, logs)
+				}
+			}
+		})
+	}
+}
+
+func TestLogProviderError_DropsURL(t *testing.T) {
+	logs := &syncBuffer{}
+	s := &server{Deps: Deps{Logger: slog.New(slog.NewTextHandler(logs, nil))}}
+	err := fmt.Errorf("fake: %w", &url.Error{Op: "Post", URL: "https://host/v1/chat/completions?key=sk-secret", Err: errors.New("connection refused")})
+
+	s.logProviderError("provider error", "fake", err)
+	if out := logs.String(); strings.Contains(out, "sk-secret") || !strings.Contains(out, "connection refused") {
+		t.Errorf("want the network error without the URL:\n%s", out)
 	}
 }

@@ -319,3 +319,62 @@ func TestListModels_UpstreamError(t *testing.T) {
 		t.Errorf("Status = %d, want 401", up.Status)
 	}
 }
+
+// ResponseHeaderTimeout covers only the wait for headers: a provider that sends them
+// and then goes silent must not hang a plain request forever.
+func TestPlainRequests_IdleTimeout(t *testing.T) {
+	setIdleTimeout(t, 50*time.Millisecond)
+	tests := []struct {
+		name string
+		call func(provider.Conn) error
+	}{
+		{"chat", func(c provider.Conn) error { _, err := chat(t, c); return err }},
+		{"list models", func(c provider.Conn) error {
+			_, err := New(http.DefaultClient).ListModels(context.Background(), c)
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cancelled := make(chan struct{})
+			conn := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+				io.Copy(io.Discard, r.Body)
+				w.Header().Set("Content-Type", "application/json")
+				io.WriteString(w, `{"id":"c1",`)
+				w.(http.Flusher).Flush()
+				<-r.Context().Done()
+				close(cancelled)
+			})
+
+			done := make(chan error, 1)
+			go func() { done <- tt.call(conn) }()
+			select {
+			case err := <-done:
+				if got := provider.MapError(err); got.HTTPStatus != http.StatusGatewayTimeout || got.Code != "provider_timeout" {
+					t.Errorf("MapError = %d %s, want 504 provider_timeout (err: %v)", got.HTTPStatus, got.Code, err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("request still hangs after the idle timeout")
+			}
+			waitClosed(t, cancelled, "idle timeout")
+		})
+	}
+}
+
+// A slow but steady body must not be cut: every byte resets the idle timer.
+func TestChat_SlowBodyIsNotCut(t *testing.T) {
+	setIdleTimeout(t, 50*time.Millisecond)
+	conn := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		body := `{"id":"c1","object":"chat.completion","created":1,"model":"m","choices":[]}`
+		for i := range body { // ~150 ms in total, 2 ms between bytes
+			io.WriteString(w, body[i:i+1])
+			w.(http.Flusher).Flush()
+			time.Sleep(2 * time.Millisecond)
+		}
+	})
+	if _, err := chat(t, conn); err != nil {
+		t.Errorf("slow body was cut: %v", err)
+	}
+}

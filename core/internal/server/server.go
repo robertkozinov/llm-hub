@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/robertkozinov/llm-hub/core/internal/config"
@@ -51,6 +52,23 @@ func (s *server) conn(p config.Provider) (provider.Conn, error) {
 		return provider.Conn{}, fmt.Errorf("read key for %s: %w", p.Code, err)
 	}
 	return provider.Conn{Code: p.Code, BaseURL: p.BaseURL, APIKey: key}, nil
+}
+
+// logProviderError leaves out the provider's own message: it may quote the API key
+// ("Incorrect API key provided: sk-...") or the user's text. The client still gets it.
+func (s *server) logProviderError(msg, code string, err error) {
+	attrs := []any{"provider", code}
+	var up *provider.UpstreamError
+	var ue *url.Error
+	switch {
+	case errors.As(err, &up):
+		attrs = append(attrs, "status", up.Status, "type", up.Type, "code", up.Code)
+	case errors.As(err, &ue):
+		attrs = append(attrs, "error", ue.Err) // without the URL: a base_url may carry a key in its query
+	default:
+		attrs = append(attrs, "error", err)
+	}
+	s.Logger.Warn(msg, attrs...)
 }
 
 func notFound(w http.ResponseWriter, r *http.Request) {

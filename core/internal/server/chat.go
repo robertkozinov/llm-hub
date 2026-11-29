@@ -86,7 +86,7 @@ func (s *server) chatStream(w http.ResponseWriter, r *http.Request, conn provide
 			if r.Context().Err() != nil {
 				return
 			}
-			s.Logger.Warn("provider stream error", "provider", conn.Code, "error", err)
+			s.logProviderError("provider stream error", conn.Code, err)
 			sw.Data(llm.ErrorBody{Error: provider.MapError(err)})
 			return
 		}
@@ -107,7 +107,7 @@ func (s *server) providerFailed(w http.ResponseWriter, r *http.Request, code str
 	if r.Context().Err() != nil {
 		return // the client is gone, nobody to answer
 	}
-	s.Logger.Warn("provider error", "provider", code, "error", err)
+	s.logProviderError("provider error", code, err)
 	writeError(w, provider.MapError(err))
 }
 
