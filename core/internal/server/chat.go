@@ -31,15 +31,9 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, apiErr)
 		return
 	}
+	conn := target.Conn
 	ri := infoFrom(r.Context())
-	ri.provider, ri.model = target.Provider.Code, target.Model
-
-	conn, err := s.conn(target.Provider)
-	if err != nil {
-		s.Logger.Error("provider key", "provider", target.Provider.Code, "error", err)
-		writeError(w, internalError())
-		return
-	}
+	ri.provider, ri.model = conn.Code, target.Model
 	req.Model = target.Model
 
 	if req.Stream {

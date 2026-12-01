@@ -2,58 +2,65 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
-	"time"
 
+	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 )
 
-const listModelsTimeout = 10 * time.Second
-
-// models asks all providers in parallel. A failed provider is skipped and logged;
-// if every provider fails, the client gets 502 with the reason for each.
+// models asks all providers in parallel. A cloud provider without a key is skipped
+// silently: it has no models until the key is added. A failed provider is skipped
+// and logged; if every provider fails, the client gets 502 with the reason for each.
 func (s *server) models(w http.ResponseWriter, r *http.Request) {
-	providers := s.Router.Providers()
-	lists := make([][]llm.Model, len(providers))
-	errs := make([]error, len(providers))
+	entries := s.Router.Entries()
+	lists := make([][]llm.Model, len(entries))
+	failures := make([]string, len(entries))
 
 	var wg sync.WaitGroup
-	for i, p := range providers {
+	for i, e := range entries {
+		if apiErr := e.KeyError(); apiErr != nil {
+			if apiErr.Code != "provider_key_missing" {
+				s.Logger.Warn("provider key", "provider", e.Conn.Code, "error", e.KeyErr)
+				failures[i] = fmt.Sprintf("%s: %s", e.Conn.Code, apiErr.Message)
+			}
+			continue
+		}
 		wg.Go(func() {
-			conn, err := s.conn(p)
+			ctx, cancel := context.WithTimeout(r.Context(), defaults.ListModelsTimeout)
+			defer cancel()
+			list, err := s.Adapter.ListModels(ctx, e.Conn)
 			if err != nil {
-				errs[i] = err
+				s.logProviderError("list models", e.Conn.Code, err)
+				failures[i] = provider.MapError(err).Message
 				return
 			}
-			ctx, cancel := context.WithTimeout(r.Context(), listModelsTimeout)
-			defer cancel()
-			lists[i], errs[i] = s.Adapter.ListModels(ctx, conn)
+			lists[i] = list
 		})
 	}
 	wg.Wait()
 
 	data := []llm.Model{}
-	var failures []string
-	for i, p := range providers {
-		if errs[i] != nil {
-			s.logProviderError("list models", p.Code, errs[i])
-			failures = append(failures, provider.MapError(errs[i]).Message)
+	var failed []string
+	for i, e := range entries {
+		if failures[i] != "" {
+			failed = append(failed, failures[i])
 			continue
 		}
 		for _, m := range lists[i] {
-			m.ID = p.Code + "/" + m.ID
-			m.OwnedBy = p.Code
+			m.ID = e.Conn.Code + "/" + m.ID
+			m.OwnedBy = e.Conn.Code
 			data = append(data, m)
 		}
 	}
 
-	if len(data) == 0 && len(failures) > 0 {
+	if len(data) == 0 && len(failed) > 0 {
 		writeError(w, &llm.APIError{
 			HTTPStatus: http.StatusBadGateway,
-			Message:    "no provider returned models: " + strings.Join(failures, "; "),
+			Message:    "no provider returned models: " + strings.Join(failed, "; "),
 			Type:       "api_error",
 			Code:       "provider_unavailable",
 		})

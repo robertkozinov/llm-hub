@@ -12,14 +12,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
-	"strings"
+
+	"github.com/robertkozinov/llm-hub/core/internal/provider"
 )
 
 const minTokenLen = 16
-
-var codeRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 type Provider struct {
 	Code    string `json:"code"`
@@ -97,23 +95,19 @@ func Parse(data []byte) (*Config, error) {
 	seen := make(map[string]bool, len(cfg.Providers))
 	for i := range cfg.Providers {
 		p := &cfg.Providers[i]
-		if p.Code == "" {
-			return nil, fmt.Errorf("providers[%d].code: provider code is not set", i)
-		}
-		if !codeRe.MatchString(p.Code) {
-			return nil, fmt.Errorf("providers[%d].code %q: only lowercase latin letters, digits and hyphens are allowed", i, p.Code)
+		if err := provider.ValidCode(p.Code); err != nil {
+			return nil, fmt.Errorf("providers[%d].code %q: %w", i, p.Code, err)
 		}
 		if seen[p.Code] {
 			return nil, fmt.Errorf("providers: code %q is used twice", p.Code)
 		}
 		seen[p.Code] = true
 
-		u, err := url.Parse(p.BaseURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return nil, fmt.Errorf("providers[%d].base_url of %s: want a URL like https://host/path", i, p.Code)
+		baseURL, err := provider.NormalizeBaseURL(p.BaseURL)
+		if err != nil {
+			return nil, fmt.Errorf("providers[%d].base_url of %s: %w", i, p.Code, err)
 		}
-		// Adapters append "/chat/completions"; a trailing slash would give "//".
-		p.BaseURL = strings.TrimRight(p.BaseURL, "/")
+		p.BaseURL = baseURL
 	}
 	return &cfg, nil
 }

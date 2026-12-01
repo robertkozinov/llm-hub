@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/robertkozinov/llm-hub/core/internal/config"
+	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/provider/openai"
 	"github.com/robertkozinov/llm-hub/core/internal/router"
@@ -22,8 +23,8 @@ import (
 	"github.com/robertkozinov/llm-hub/core/internal/server"
 )
 
-// How long unfinished requests may run after Ctrl+C. A var so tests can lower it.
-var shutdownTimeout = 5 * time.Second
+// A var so tests can lower it.
+var shutdownTimeout = defaults.ShutdownTimeout
 
 func newServeCmd() *cobra.Command {
 	defaultPath, _ := config.DefaultPath()
@@ -57,16 +58,9 @@ func runServe(ctx context.Context, configPath string, port int, out io.Writer) e
 		fmt.Fprintln(out, "Warning:", w)
 	}
 
-	keys := secrets.NewMemory()
-	for _, p := range cfg.Providers {
-		if p.APIKey != "" {
-			keys.Set(p.Code, p.APIKey)
-		}
-	}
 	handler := server.New(server.Deps{
 		GatewayToken: cfg.GatewayToken,
-		Router:       router.New(cfg.Providers),
-		Secrets:      keys,
+		Router:       router.New(configEntries(cfg.Providers)),
 		Adapter:      openai.New(provider.NewHTTPClient()),
 		Logger:       slog.New(slog.NewTextHandler(out, nil)),
 	})
@@ -97,6 +91,31 @@ func runServe(ctx context.Context, configPath string, port int, out io.Writer) e
 		srv.Close()
 	}
 	return nil
+}
+
+// configEntries keeps the behavior of config.json, which has no provider kind:
+// a provider without api_key is called without a key, as before.
+func configEntries(providers []config.Provider) []router.Entry {
+	entries := make([]router.Entry, 0, len(providers))
+	for _, p := range providers {
+		spec, _ := provider.BuiltinSpec(p.Code)
+		e := router.Entry{
+			Conn: provider.Conn{
+				Code:             p.Code,
+				BaseURL:          p.BaseURL,
+				APIKey:           p.APIKey,
+				FirstByteTimeout: spec.FirstByteTimeout,
+				IdleTimeout:      spec.IdleTimeout,
+			},
+			Kind: provider.KindCloud,
+		}
+		if p.APIKey == "" {
+			e.Kind = provider.KindLocal
+			e.KeyErr = secrets.ErrNotFound
+		}
+		entries = append(entries, e)
+	}
+	return entries
 }
 
 func listen(port int) (net.Listener, error) {

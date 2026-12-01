@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/robertkozinov/llm-hub/core/internal/config"
+	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/provider/openai"
 	"github.com/robertkozinov/llm-hub/core/internal/router"
 	"github.com/robertkozinov/llm-hub/core/internal/secrets"
@@ -31,27 +31,35 @@ type gateway struct {
 }
 
 // newGateway starts fake providers "fake", "fake2", ... (one per handler) and a gateway
-// in front of them with the real OpenAI-compatible adapter. Only "fake" has an API key.
+// in front of them with the real OpenAI-compatible adapter. "fake" is a cloud provider
+// with an API key, the others are local providers without one.
 func newGateway(t *testing.T, upstreams ...http.Handler) *gateway {
 	t.Helper()
-	var providers []config.Provider
-	store := secrets.NewMemory()
+	var entries []router.Entry
 	for i, h := range upstreams {
 		up := httptest.NewServer(h)
 		t.Cleanup(up.Close)
-		code := "fake"
-		if i > 0 {
-			code = fmt.Sprintf("fake%d", i+1)
+		e := router.Entry{
+			Conn: provider.Conn{Code: "fake", BaseURL: up.URL, APIKey: testAPIKey},
+			Kind: provider.KindCloud,
 		}
-		providers = append(providers, config.Provider{Code: code, BaseURL: up.URL})
+		if i > 0 {
+			e.Conn.Code = fmt.Sprintf("fake%d", i+1)
+			e.Conn.APIKey = ""
+			e.Kind = provider.KindLocal
+			e.KeyErr = secrets.ErrNotFound
+		}
+		entries = append(entries, e)
 	}
-	store.Set("fake", testAPIKey)
+	return startGateway(t, entries)
+}
 
+func startGateway(t *testing.T, entries []router.Entry) *gateway {
+	t.Helper()
 	logs := &syncBuffer{}
 	gw := httptest.NewServer(New(Deps{
 		GatewayToken: testToken,
-		Router:       router.New(providers),
-		Secrets:      store,
+		Router:       router.New(entries),
 		Adapter:      openai.New(http.DefaultClient),
 		Logger:       slog.New(slog.NewTextHandler(logs, nil)),
 	}))

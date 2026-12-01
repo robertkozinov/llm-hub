@@ -56,13 +56,13 @@ func (a *Adapter) ListModels(ctx context.Context, c provider.Conn) ([]llm.Model,
 func (a *Adapter) fetch(ctx context.Context, c provider.Conn, method, path string, payload, out any) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	resp, err := a.do(ctx, c, method, path, payload)
+	resp, err := a.do(ctx, cancel, c, method, path, payload)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 
-	body := watchIdle(resp.Body, cancel)
+	body := watchIdle(resp.Body, c, cancel)
 	defer body.Stop()
 	if err := decodeBody(body, out); err != nil {
 		return fmt.Errorf("%s: %w", c.Code, err) // after an idle cut, net/http reports the cancel cause
@@ -71,8 +71,9 @@ func (a *Adapter) fetch(ctx context.Context, c provider.Conn, method, path strin
 }
 
 // do sends the request and returns the response only for a 2xx status;
-// any other status becomes a *provider.UpstreamError.
-func (a *Adapter) do(ctx context.Context, c provider.Conn, method, path string, payload any) (*http.Response, error) {
+// any other status becomes a *provider.UpstreamError. cancel must cancel ctx:
+// it cuts the request when the headers are late.
+func (a *Adapter) do(ctx context.Context, cancel context.CancelCauseFunc, c provider.Conn, method, path string, payload any) (*http.Response, error) {
 	var body io.Reader
 	if payload != nil {
 		b, err := json.Marshal(payload)
@@ -93,7 +94,9 @@ func (a *Adapter) do(ctx context.Context, c provider.Conn, method, path string, 
 		httpReq.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
 
+	timer := startFirstByteTimer(c, cancel)
 	resp, err := a.client.Do(httpReq)
+	timer.Stop()
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", c.Code, err)
 	}

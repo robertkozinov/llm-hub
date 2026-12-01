@@ -55,12 +55,6 @@ func recvAll(s provider.Stream) ([]*llm.ChatResponse, error) {
 	}
 }
 
-func setIdleTimeout(t *testing.T, d time.Duration) {
-	old := idleTimeout
-	idleTimeout = d
-	t.Cleanup(func() { idleTimeout = old })
-}
-
 func TestStream_StreamOptions(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -296,7 +290,6 @@ func TestStream_CloseStopsUpstream(t *testing.T) {
 }
 
 func TestStream_IdleTimeout(t *testing.T) {
-	setIdleTimeout(t, 50*time.Millisecond)
 	cancelled := make(chan struct{})
 	conn := upstream(t, func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
@@ -306,6 +299,7 @@ func TestStream_IdleTimeout(t *testing.T) {
 		<-r.Context().Done() // then silence without closing the connection
 		close(cancelled)
 	})
+	conn.IdleTimeout = 50 * time.Millisecond
 	s := openStream(t, context.Background(), conn)
 
 	if _, err := s.Recv(); err != nil {
@@ -321,7 +315,6 @@ func TestStream_IdleTimeout(t *testing.T) {
 }
 
 func TestStream_HeartbeatResetsIdleTimeout(t *testing.T) {
-	setIdleTimeout(t, 50*time.Millisecond)
 	conn := upstream(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		for range 8 { // 160 ms of heartbeats only, well past the 50 ms timeout
@@ -331,6 +324,7 @@ func TestStream_HeartbeatResetsIdleTimeout(t *testing.T) {
 		}
 		io.WriteString(w, textChunk("a")+done)
 	})
+	conn.IdleTimeout = 50 * time.Millisecond
 	s := openStream(t, context.Background(), conn)
 
 	chunks, err := recvAll(s)

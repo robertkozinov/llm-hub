@@ -10,17 +10,14 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/robertkozinov/llm-hub/core/internal/config"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/router"
-	"github.com/robertkozinov/llm-hub/core/internal/secrets"
 )
 
 type Deps struct {
 	GatewayToken string
-	Router       *router.Router
-	Secrets      secrets.Store // provider key by provider code; ErrNotFound means no key
+	Router       *router.Router // providers with their keys already read
 	Adapter      provider.Adapter
 	Logger       *slog.Logger
 }
@@ -43,15 +40,6 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("/", notFound)
 
 	return s.logRequests(s.auth(mux))
-}
-
-// conn builds the connection to a provider, with its key if it has one.
-func (s *server) conn(p config.Provider) (provider.Conn, error) {
-	key, err := s.Secrets.Get(p.Code)
-	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
-		return provider.Conn{}, fmt.Errorf("read key for %s: %w", p.Code, err)
-	}
-	return provider.Conn{Code: p.Code, BaseURL: p.BaseURL, APIKey: key}, nil
 }
 
 // logProviderError leaves out the provider's own message: it may quote the API key

@@ -7,10 +7,15 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/robertkozinov/llm-hub/core/internal/provider"
+	"github.com/robertkozinov/llm-hub/core/internal/router"
+	"github.com/robertkozinov/llm-hub/core/internal/secrets"
 )
 
 const okResponse = `{"id":"c1","object":"chat.completion","created":1,"model":"gpt-4o-2024-08-06",
@@ -100,6 +105,51 @@ func TestChat_ProviderWithoutKey(t *testing.T) {
 	gw := newGateway(t, replyJSON(200, okResponse), second)
 	if resp, body := gw.call(t, "POST", "/v1/chat/completions", `{"model":"fake2/m1","messages":[]}`); resp.StatusCode != 200 {
 		t.Errorf("status = %d; body %s", resp.StatusCode, body)
+	}
+}
+
+// A cloud provider without a key is answered by the gateway: the provider gets no request,
+// and neither /v1/models nor the client sees an error that looks like a wrong key.
+func TestProviderKeyMissing(t *testing.T) {
+	var calls atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		io.WriteString(w, okResponse)
+	}))
+	t.Cleanup(up.Close)
+	gw := startGateway(t, []router.Entry{{
+		Conn:   provider.Conn{Code: "openai", BaseURL: up.URL},
+		Kind:   provider.KindCloud,
+		KeyErr: secrets.ErrNotFound,
+	}})
+
+	for _, stream := range []string{"false", "true"} {
+		resp, body := gw.call(t, "POST", "/v1/chat/completions", `{"model":"openai/gpt-4o","messages":[],"stream":`+stream+`}`)
+		e := wantError(t, resp, body, http.StatusFailedDependency, "provider_key_missing")
+		if !strings.Contains(e.Error.Message, "llmhub keys add openai") {
+			t.Errorf("message %q has no hint", e.Error.Message)
+		}
+	}
+	resp, body := gw.call(t, "GET", "/v1/models", "")
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("/v1/models: status %d; body %s", resp.StatusCode, body)
+	}
+	jsonEqual(t, []byte(`{"object":"list","data":[]}`), body)
+	if n := calls.Load(); n != 0 {
+		t.Errorf("provider got %d requests, want none", n)
+	}
+}
+
+func TestModels_SecretStoreFailure(t *testing.T) {
+	gw := startGateway(t, []router.Entry{{
+		Conn:   provider.Conn{Code: "openai", BaseURL: "http://127.0.0.1:1"},
+		Kind:   provider.KindCloud,
+		KeyErr: errors.New("keychain: read openai: exit status 51"),
+	}})
+	resp, body := gw.call(t, "GET", "/v1/models", "")
+	e := wantError(t, resp, body, http.StatusBadGateway, "provider_unavailable")
+	if !strings.Contains(e.Error.Message, "keychain") || strings.Contains(e.Error.Message, "exit status") {
+		t.Errorf("message %q: want the reason without keychain internals", e.Error.Message)
 	}
 }
 
