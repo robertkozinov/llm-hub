@@ -7,7 +7,7 @@
 - HTTP — стандартный `net/http` (маршруты Go 1.22+);
 - SQLite — `modernc.org/sqlite` (без cgo);
 - миграции — goose, SQL-файлы вшиты через `embed`, применяются при старте;
-- CLI — Cobra; Keychain — go-keyring.
+- CLI — Cobra; Keychain — go-keyring; скрытый ввод ключа — `golang.org/x/term` (ADR 11).
 
 **Тесты:**
 - тест пишется до кода;
