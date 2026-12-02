@@ -16,6 +16,10 @@ type Conn struct {
 	Code    string
 	BaseURL string
 	APIKey  string // empty for providers without keys (Ollama)
+
+	// Resolved for the provider's kind by whoever builds the Conn; zero means the cloud default.
+	FirstByteTimeout time.Duration // wait for the response headers
+	IdleTimeout      time.Duration // silence inside the response body
 }
 
 type Stream interface {
@@ -47,12 +51,22 @@ func (e *UpstreamError) Error() string {
 }
 
 // NewHTTPClient returns a client for provider requests. It has no overall timeout:
-// streams may run for minutes. Only connecting and waiting for headers are limited.
+// streams may run for minutes. Only connecting is limited here; the wait for headers
+// is per provider (Conn.FirstByteTimeout), so it is not set on the shared transport.
 func NewHTTPClient() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone() // keeps proxy settings from the environment
 	t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	t.TLSHandshakeTimeout = 10 * time.Second
-	t.ResponseHeaderTimeout = 5 * time.Minute // slow models may think long before the first byte
-	t.MaxIdleConnsPerHost = 16                // default 2 would reconnect on every parallel request
+	t.MaxIdleConnsPerHost = 16 // default 2 would reconnect on every parallel request
 	return &http.Client{Transport: t}
+}
+
+// ModelDetails is what a local runtime says about one of its models. Pointer fields
+// are nil when it does not say.
+type ModelDetails struct {
+	Chat       bool
+	Context    *int64
+	ToolCall   *bool
+	Reasoning  *bool
+	Attachment *bool
 }

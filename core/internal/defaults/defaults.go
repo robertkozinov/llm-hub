@@ -1,0 +1,39 @@
+// Package defaults holds every default value of the gateway in one place.
+// The database keeps only what the user has set; anything unset falls back to these,
+// so a new release can change a default without touching user settings (ADR 11).
+package defaults
+
+import "time"
+
+// Provider timeouts depend on the kind of provider, not on the provider itself:
+// a local model is loaded into memory on the first request and computes slowly on a
+// weak machine, whatever runs it (Ollama, LM Studio, ...).
+const (
+	// How long a provider may take to send the response headers: models think before the first byte.
+	CloudFirstByteTimeout = 5 * time.Minute
+	// How long a response body may stay silent.
+	CloudIdleTimeout = 2 * time.Minute
+
+	LocalFirstByteTimeout = 10 * time.Minute
+	LocalIdleTimeout      = 5 * time.Minute
+)
+
+const (
+	// How long unfinished requests may run after Ctrl+C.
+	ShutdownTimeout = 5 * time.Second
+
+	// GET /models of a provider: for /v1/models and for the key check in keys add.
+	ListModelsTimeout = 10 * time.Second
+
+	// Images arrive as base64 inside the JSON request.
+	MaxBodyBytes = 32 << 20
+	// A broken or hostile provider must not exhaust gateway memory.
+	MaxResponseBytes = 64 << 20
+	// One SSE event; a tool call with large arguments or an image comes as one event.
+	MaxEventBytes = 32 << 20
+	// Silence longer than this makes the gateway send ": keep-alive" to a streaming client.
+	KeepAliveInterval = 15 * time.Second
+
+	CatalogDownloadTimeout = 30 * time.Second
+	CatalogMaxBytes        = 32 << 20
+)

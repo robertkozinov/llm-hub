@@ -9,7 +9,7 @@ import (
 
 func readAll(t *testing.T, input string) ([]Event, error) {
 	t.Helper()
-	r := NewReader(strings.NewReader(input))
+	r := NewReader(strings.NewReader(input), 0)
 	var events []Event
 	for {
 		ev, err := r.Next()
@@ -93,10 +93,6 @@ func (endless) Read(p []byte) (int, error) {
 }
 
 func TestReader_EventSizeLimit(t *testing.T) {
-	old := maxEventBytes
-	maxEventBytes = 1 << 10
-	t.Cleanup(func() { maxEventBytes = old })
-
 	line := "data: " + strings.Repeat("x", 300) + "\n"
 	tests := []struct {
 		name    string
@@ -110,7 +106,7 @@ func TestReader_EventSizeLimit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := NewReader(tt.input)
+			r := NewReader(tt.input, 1<<10)
 			var err error
 			for range 100 {
 				if _, err = r.Next(); err != nil {

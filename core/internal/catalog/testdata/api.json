@@ -1,0 +1,42 @@
+{
+  "openai": {
+    "id": "openai",
+    "name": "OpenAI",
+    "env": ["OPENAI_API_KEY"],
+    "npm": "@ai-sdk/openai",
+    "models": {
+      "gpt-4o": {
+        "id": "gpt-4o", "name": "GPT-4o", "description": "omni", "family": "gpt",
+        "attachment": true, "reasoning": false, "tool_call": true, "temperature": true,
+        "modalities": {"input": ["text", "image"], "output": ["text"]},
+        "limit": {"context": 128000, "output": 16384},
+        "cost": {"input": 2.5, "output": 10, "cache_read": 1.25},
+        "experimental": {"modes": {"fast": {"cost": {"input": 5}}}}
+      },
+      "gpt-4o-mini": {
+        "id": "gpt-4o-mini", "name": "GPT-4o mini", "tool_call": true,
+        "modalities": {"input": ["text"], "output": ["text"]},
+        "limit": {"context": 128000, "output": 16384},
+        "status": "deprecated"
+      },
+      "text-embedding-3-small": {
+        "id": "text-embedding-3-small", "name": "Embedding small",
+        "modalities": {"input": ["text"], "output": ["embedding"]},
+        "limit": {"context": 8191}
+      }
+    }
+  },
+  "google": {
+    "id": "google",
+    "models": {
+      "gemini-2.5-flash": {"id": "gemini-2.5-flash", "name": "Gemini 2.5 Flash", "modalities": {"output": ["text"]}, "cost": {"input": 0.3, "output": 2.5}}
+    }
+  },
+  "deepseek": {
+    "id": "deepseek",
+    "api": "https://api.deepseek.com",
+    "models": {
+      "deepseek-chat": {"id": "deepseek-chat", "name": "DeepSeek Chat", "modalities": {"output": ["text"]}, "cost": {"input": 0.27, "output": 1.1}}
+    }
+  }
+}

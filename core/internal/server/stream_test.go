@@ -46,7 +46,7 @@ func sseUpstream(done bool, events ...string) http.HandlerFunc {
 // readEvents returns the data of every event in a complete client stream.
 func readEvents(t *testing.T, raw []byte) []string {
 	t.Helper()
-	r := sse.NewReader(strings.NewReader(string(raw)))
+	r := sse.NewReader(strings.NewReader(string(raw)), 0)
 	var out []string
 	for {
 		ev, err := r.Next()
@@ -169,7 +169,7 @@ func TestStream_ClientDisconnectCancelsUpstream(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if _, err := sse.NewReader(resp.Body).Next(); err != nil {
+	if _, err := sse.NewReader(resp.Body, 0).Next(); err != nil {
 		t.Fatalf("first chunk: %v", err)
 	}
 	cancel()
@@ -220,11 +220,8 @@ func TestStream_MultipleChoicesInterleaved(t *testing.T) {
 }
 
 func TestStream_KeepAliveToClient(t *testing.T) {
-	old := keepAliveInterval
-	keepAliveInterval = 50 * time.Millisecond
-	t.Cleanup(func() { keepAliveInterval = old })
-
-	gw := newGateway(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	often := func(d *Deps) { d.KeepAliveInterval = 50 * time.Millisecond }
+	gw := newGatewayWith(t, often, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.(http.Flusher).Flush()

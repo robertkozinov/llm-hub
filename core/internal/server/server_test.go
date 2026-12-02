@@ -7,10 +7,14 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/robertkozinov/llm-hub/core/internal/provider"
+	"github.com/robertkozinov/llm-hub/core/internal/store"
 )
 
 const okResponse = `{"id":"c1","object":"chat.completion","created":1,"model":"gpt-4o-2024-08-06",
@@ -103,6 +107,63 @@ func TestChat_ProviderWithoutKey(t *testing.T) {
 	}
 }
 
+// A cloud provider without a key is answered by the gateway: the provider gets no request,
+// and neither /v1/models nor the client sees an error that looks like a wrong key.
+func TestProviderKeyMissing(t *testing.T) {
+	var calls atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		io.WriteString(w, okResponse)
+	}))
+	t.Cleanup(up.Close)
+	db := openTestDB(t)
+	// The entry points at the keychain, but the key is not there (deleted in Keychain Access).
+	saveProvider(t, db, store.Provider{Code: "openai", Name: "OpenAI", Kind: provider.KindCloud, BaseURL: up.URL, KeychainRef: "openai"})
+	gw := startGateway(t, db, newTestSecrets(), nil)
+
+	for _, stream := range []string{"false", "true"} {
+		resp, body := gw.call(t, "POST", "/v1/chat/completions", `{"model":"openai/gpt-4o","messages":[],"stream":`+stream+`}`)
+		e := wantError(t, resp, body, http.StatusFailedDependency, "provider_key_missing")
+		if !strings.Contains(e.Error.Message, "llmhub keys add openai") {
+			t.Errorf("message %q has no hint", e.Error.Message)
+		}
+	}
+	resp, body := gw.call(t, "GET", "/v1/models", "")
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("/v1/models: status %d; body %s", resp.StatusCode, body)
+	}
+	jsonEqual(t, []byte(`{"object":"list","data":[]}`), body)
+	if n := calls.Load(); n != 0 {
+		t.Errorf("provider got %d requests, want none", n)
+	}
+}
+
+// A keychain failure for one provider leaves the others working, and the details go
+// to the log, not to the client.
+func TestSecretStoreFailure(t *testing.T) {
+	db := openTestDB(t)
+	saveProvider(t, db, store.Provider{Code: "openai", Name: "OpenAI", Kind: provider.KindCloud, BaseURL: "http://127.0.0.1:1", KeychainRef: "openai"})
+	up := httptest.NewServer(replyJSON(200, modelsResponse))
+	t.Cleanup(up.Close)
+	saveProvider(t, db, store.Provider{Code: "local", Name: "local", Kind: provider.KindLocal, BaseURL: up.URL})
+	keys := newTestSecrets()
+	keys.fail(errors.New("keychain: read openai: exit status 51"), nil, nil)
+	gw := startGateway(t, db, keys, nil)
+
+	resp, body := gw.call(t, "POST", "/v1/chat/completions", `{"model":"openai/gpt-4o","messages":[]}`)
+	e := wantError(t, resp, body, http.StatusServiceUnavailable, "secret_store_unavailable")
+	if strings.Contains(e.Error.Message, "exit status") {
+		t.Errorf("message %q leaks keychain details", e.Error.Message)
+	}
+	gw.logs.waitFor(t, "exit status 51")
+
+	gw.sync(t, `{}`)
+	resp, body = gw.call(t, "GET", "/v1/models", "")
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "local/m1") {
+		t.Errorf("/v1/models: status %d, body %s; want the local provider's models", resp.StatusCode, body)
+	}
+}
+
 func TestChat_RequestErrors(t *testing.T) {
 	gw := newGateway(t, replyJSON(200, okResponse))
 	tests := []struct {
@@ -129,12 +190,9 @@ func TestChat_RequestErrors(t *testing.T) {
 }
 
 func TestChat_BodySizeLimit(t *testing.T) {
-	old := maxBodyBytes
-	maxBodyBytes = 1 << 20 // the real 32 MB takes seconds under -race
-	t.Cleanup(func() { maxBodyBytes = old })
-
 	var gotBig atomic.Bool
-	gw := newGateway(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	lowLimit := func(d *Deps) { d.MaxBodyBytes = 1 << 20 } // the real 32 MB takes seconds under -race
+	gw := newGatewayWith(t, lowLimit, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n, _ := io.Copy(io.Discard, r.Body)
 		gotBig.Store(n > 1<<19)
 		io.WriteString(w, okResponse)
@@ -180,31 +238,27 @@ func TestChat_UpstreamErrors(t *testing.T) {
 	}
 }
 
+// /v1/models answers from the database: no provider is asked, so it is fast and works
+// offline; a failed provider keeps the models it had.
 func TestModels(t *testing.T) {
-	gw := newGateway(t, replyJSON(200, modelsResponse), replyJSON(500, `{"error":{"message":"down"}}`))
+	var calls atomic.Int32
+	counting := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		replyJSON(200, modelsResponse)(w, r)
+	})
+	gw := newGateway(t, counting, replyJSON(500, `{"error":{"message":"down"}}`))
+	gw.sync(t, `{}`)
+	before := calls.Load()
 
 	resp, body := gw.call(t, "GET", "/v1/models", "")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d; body %s", resp.StatusCode, body)
 	}
 	jsonEqual(t, []byte(`{"object":"list","data":[
-		{"id":"fake/m1","object":"model","created":1,"owned_by":"fake"},
-		{"id":"fake/m2","object":"model","created":2,"owned_by":"fake"}]}`), body)
-	gw.logs.waitFor(t, "fake2")
-}
-
-func TestModels_AllProvidersFail(t *testing.T) {
-	gw := newGateway(t, replyJSON(500, `{"error":{"message":"down"}}`), replyJSON(401, `{"error":{"message":"bad key"}}`))
-
-	resp, body := gw.call(t, "GET", "/v1/models", "")
-	e := wantError(t, resp, body, http.StatusBadGateway, "provider_unavailable")
-	for _, s := range []string{"fake:", "fake2:", "down", "bad key"} {
-		if !strings.Contains(e.Error.Message, s) {
-			t.Errorf("message %q does not mention %q", e.Error.Message, s)
-		}
-	}
-	if strings.Contains(e.Error.Message, testAPIKey) {
-		t.Error("message leaks the provider key")
+		{"id":"fake/m1","object":"model","created":0,"owned_by":"fake"},
+		{"id":"fake/m2","object":"model","created":0,"owned_by":"fake"}]}`), body)
+	if calls.Load() != before {
+		t.Error("GET /v1/models asked the provider")
 	}
 }
 
@@ -269,7 +323,7 @@ func TestLogs_NoProviderErrorText(t *testing.T) {
 		{"plain request", replyJSON(401, errBody), "POST", "/v1/chat/completions", chatBody, "status=401"},
 		{"stream before start", replyJSON(401, errBody), "POST", "/v1/chat/completions", streamBody, "status=401"},
 		{"error event mid-stream", sseUpstream(false, chunk(0, "he"), errBody), "POST", "/v1/chat/completions", streamBody, "code=invalid_api_key"},
-		{"models", replyJSON(500, errBody), "GET", "/v1/models", "", "status=500"},
+		{"models sync", replyJSON(500, errBody), "POST", "/api/models/sync", "{}", "status=500"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -290,7 +344,7 @@ func TestLogs_NoProviderErrorText(t *testing.T) {
 
 func TestLogProviderError_DropsURL(t *testing.T) {
 	logs := &syncBuffer{}
-	s := &server{Deps: Deps{Logger: slog.New(slog.NewTextHandler(logs, nil))}}
+	s := &Server{Deps: Deps{Logger: slog.New(slog.NewTextHandler(logs, nil))}}
 	err := fmt.Errorf("fake: %w", &url.Error{Op: "Post", URL: "https://host/v1/chat/completions?key=sk-secret", Err: errors.New("connection refused")})
 
 	s.logProviderError("provider error", "fake", err)

@@ -245,30 +245,73 @@ func TestChat_InvalidResponseJSON(t *testing.T) {
 }
 
 func TestChat_ResponseTooLarge(t *testing.T) {
-	old := maxResponseBytes
-	maxResponseBytes = 100
-	t.Cleanup(func() { maxResponseBytes = old })
-
 	conn := upstream(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, okResponse) })
-	_, err := chat(t, conn)
+	a := New(http.DefaultClient)
+	a.MaxResponseBytes = 100
+	_, err := a.Chat(context.Background(), conn, mustRequest(t, `{"model":"m","messages":[]}`))
 	if err == nil || !strings.Contains(err.Error(), "larger than") {
 		t.Errorf("want too-large error, got %v", err)
 	}
 }
 
-func TestChat_HeaderTimeout(t *testing.T) {
-	conn := upstream(t, func(w http.ResponseWriter, r *http.Request) {
-		io.Copy(io.Discard, r.Body) // until the body is read, the server does not notice a closed connection
-		select {
-		case <-time.After(2 * time.Second):
-		case <-r.Context().Done():
-		}
-	})
-	client := &http.Client{Transport: &http.Transport{ResponseHeaderTimeout: 50 * time.Millisecond}}
+// The wait for the headers is per provider (Conn.FirstByteTimeout), not one value
+// on the shared transport: Ollama loading a model needs more than a cloud provider.
+func TestFirstByteTimeout(t *testing.T) {
+	tests := []struct {
+		name string
+		call func(provider.Conn) error
+	}{
+		{"chat", func(c provider.Conn) error { _, err := chat(t, c); return err }},
+		{"stream", func(c provider.Conn) error {
+			s, err := New(http.DefaultClient).ChatStream(context.Background(), c, mustRequest(t, streamReq))
+			if err == nil {
+				s.Close()
+			}
+			return err
+		}},
+		{"list models", func(c provider.Conn) error {
+			_, err := New(http.DefaultClient).ListModels(context.Background(), c)
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cancelled := make(chan struct{})
+			conn := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+				io.Copy(io.Discard, r.Body) // until the body is read, the server does not notice a closed connection
+				<-r.Context().Done()
+				close(cancelled)
+			})
+			conn.FirstByteTimeout = 50 * time.Millisecond
 
-	_, err := New(client).Chat(context.Background(), conn, mustRequest(t, `{"model":"m","messages":[]}`))
-	if got := provider.MapError(err); got.HTTPStatus != http.StatusGatewayTimeout {
-		t.Errorf("MapError = %d %s, want 504 (err: %v)", got.HTTPStatus, got.Code, err)
+			done := make(chan error, 1)
+			go func() { done <- tt.call(conn) }()
+			select {
+			case err := <-done:
+				if got := provider.MapError(err); got.HTTPStatus != http.StatusGatewayTimeout || got.Code != "provider_timeout" {
+					t.Errorf("MapError = %d %s, want 504 provider_timeout (err: %v)", got.HTTPStatus, got.Code, err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("request still waits after the first byte timeout")
+			}
+			waitClosed(t, cancelled, "first byte timeout")
+		})
+	}
+}
+
+// Once the headers are in, the first byte timer must not cut the body.
+func TestFirstByteTimeout_StopsAfterHeaders(t *testing.T) {
+	conn := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		time.Sleep(100 * time.Millisecond)
+		io.WriteString(w, okResponse)
+	})
+	conn.FirstByteTimeout = 50 * time.Millisecond
+	if _, err := chat(t, conn); err != nil {
+		t.Errorf("body after the headers was cut: %v", err)
 	}
 }
 
@@ -320,10 +363,9 @@ func TestListModels_UpstreamError(t *testing.T) {
 	}
 }
 
-// ResponseHeaderTimeout covers only the wait for headers: a provider that sends them
+// FirstByteTimeout covers only the wait for headers: a provider that sends them
 // and then goes silent must not hang a plain request forever.
 func TestPlainRequests_IdleTimeout(t *testing.T) {
-	setIdleTimeout(t, 50*time.Millisecond)
 	tests := []struct {
 		name string
 		call func(provider.Conn) error
@@ -345,6 +387,7 @@ func TestPlainRequests_IdleTimeout(t *testing.T) {
 				<-r.Context().Done()
 				close(cancelled)
 			})
+			conn.IdleTimeout = 50 * time.Millisecond
 
 			done := make(chan error, 1)
 			go func() { done <- tt.call(conn) }()
@@ -363,17 +406,19 @@ func TestPlainRequests_IdleTimeout(t *testing.T) {
 
 // A slow but steady body must not be cut: every byte resets the idle timer.
 func TestChat_SlowBodyIsNotCut(t *testing.T) {
-	setIdleTimeout(t, 50*time.Millisecond)
 	conn := upstream(t, func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "application/json")
 		body := `{"id":"c1","object":"chat.completion","created":1,"model":"m","choices":[]}`
-		for i := range body { // ~150 ms in total, 2 ms between bytes
+		// ~375 ms in total, well past the timeout; 5 ms between bytes, far below it,
+		// so that a scheduler stall under -race does not look like silence.
+		for i := range body {
 			io.WriteString(w, body[i:i+1])
 			w.(http.Flusher).Flush()
-			time.Sleep(2 * time.Millisecond)
+			time.Sleep(5 * time.Millisecond)
 		}
 	})
+	conn.IdleTimeout = 100 * time.Millisecond
 	if _, err := chat(t, conn); err != nil {
 		t.Errorf("slow body was cut: %v", err)
 	}

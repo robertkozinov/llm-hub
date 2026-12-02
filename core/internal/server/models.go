@@ -1,63 +1,31 @@
 package server
 
 import (
-	"context"
 	"net/http"
-	"strings"
-	"sync"
-	"time"
 
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
-	"github.com/robertkozinov/llm-hub/core/internal/provider"
 )
 
-const listModelsTimeout = 10 * time.Second
-
-// models asks all providers in parallel. A failed provider is skipped and logged;
-// if every provider fails, the client gets 502 with the reason for each.
-func (s *server) models(w http.ResponseWriter, r *http.Request) {
-	providers := s.Router.Providers()
-	lists := make([][]llm.Model, len(providers))
-	errs := make([]error, len(providers))
-
-	var wg sync.WaitGroup
-	for i, p := range providers {
-		wg.Go(func() {
-			conn, err := s.conn(p)
-			if err != nil {
-				errs[i] = err
-				return
-			}
-			ctx, cancel := context.WithTimeout(r.Context(), listModelsTimeout)
-			defer cancel()
-			lists[i], errs[i] = s.Adapter.ListModels(ctx, conn)
-		})
+// models answers from the database, not from the providers: it is fast, works offline,
+// and lists chat models only (ADR 5). The list is filled by keys add, models sync and,
+// for local providers, the start of serve. A provider that cannot be used now (no key,
+// keychain refused) is left out.
+func (s *Server) models(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	usable := map[string]bool{}
+	for _, e := range stateFrom(ctx).router.Entries() {
+		usable[e.Conn.Code] = e.KeyError() == nil
 	}
-	wg.Wait()
-
-	data := []llm.Model{}
-	var failures []string
-	for i, p := range providers {
-		if errs[i] != nil {
-			s.logProviderError("list models", p.Code, errs[i])
-			failures = append(failures, provider.MapError(errs[i]).Message)
-			continue
-		}
-		for _, m := range lists[i] {
-			m.ID = p.Code + "/" + m.ID
-			m.OwnedBy = p.Code
-			data = append(data, m)
-		}
-	}
-
-	if len(data) == 0 && len(failures) > 0 {
-		writeError(w, &llm.APIError{
-			HTTPStatus: http.StatusBadGateway,
-			Message:    "no provider returned models: " + strings.Join(failures, "; "),
-			Type:       "api_error",
-			Code:       "provider_unavailable",
-		})
+	models, err := s.DB.Models(ctx, "")
+	if err != nil {
+		s.internalError(w, "list models", err)
 		return
+	}
+	data := []llm.Model{}
+	for _, m := range models {
+		if usable[m.Provider] {
+			data = append(data, llm.Model{ID: m.Provider + "/" + m.Name, Object: "model", OwnedBy: m.Provider})
+		}
 	}
 	writeJSON(w, http.StatusOK, llm.ModelList{Object: "list", Data: data})
 }

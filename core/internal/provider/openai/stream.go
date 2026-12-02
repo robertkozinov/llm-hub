@@ -26,20 +26,20 @@ func (a *Adapter) ChatStream(ctx context.Context, c provider.Conn, req *llm.Chat
 	body.StreamOptions = &opts
 
 	ctx, cancel := context.WithCancelCause(ctx)
-	resp, err := a.do(ctx, c, http.MethodPost, "/chat/completions", body)
+	resp, err := a.do(ctx, cancel, c, http.MethodPost, "/chat/completions", body)
 	if err != nil {
 		cancel(nil)
 		return nil, err
 	}
 
-	idle := watchIdle(resp.Body, cancel)
+	idle := watchIdle(resp.Body, c, cancel)
 	return &stream{
 		provider: c.Code,
 		ctx:      ctx,
 		cancel:   cancel,
 		body:     resp.Body,
 		idle:     idle,
-		events:   sse.NewReader(idle),
+		events:   sse.NewReader(idle, 0),
 	}, nil
 }
 

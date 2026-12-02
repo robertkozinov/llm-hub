@@ -5,13 +5,12 @@ package sse
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"errors"
 	"io"
-)
 
-// A provider that never ends a line or an event must not exhaust gateway memory.
-// A var so tests can lower it.
-var maxEventBytes = 32 << 20
+	"github.com/robertkozinov/llm-hub/core/internal/defaults"
+)
 
 var ErrEventTooLarge = errors.New("sse: event is too large")
 
@@ -21,11 +20,14 @@ type Event struct {
 }
 
 type Reader struct {
-	br *bufio.Reader
+	br       *bufio.Reader
+	maxEvent int
 }
 
-func NewReader(r io.Reader) *Reader {
-	return &Reader{br: bufio.NewReader(r)}
+// NewReader limits one event to maxEvent bytes, so that a provider that never ends
+// a line or an event cannot exhaust gateway memory. Zero means defaults.MaxEventBytes.
+func NewReader(r io.Reader, maxEvent int) *Reader {
+	return &Reader{br: bufio.NewReader(r), maxEvent: cmp.Or(maxEvent, defaults.MaxEventBytes)}
 }
 
 // Next returns the next event.
@@ -42,7 +44,7 @@ func (r *Reader) Next() (Event, error) {
 	)
 
 	for {
-		line, err := r.readLine(maxEventBytes - len(data))
+		line, err := r.readLine(r.maxEvent - len(data))
 		if err != nil {
 			if err == io.EOF {
 				if len(line) == 0 && !started {
