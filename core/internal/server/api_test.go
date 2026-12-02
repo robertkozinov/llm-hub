@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -299,5 +300,33 @@ func TestAddProvider_Concurrent(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("%s is not routed: %d %s", code, resp.StatusCode, body)
 		}
+	}
+}
+
+// keys add for a local provider is not an error the user has to fix: the message says
+// the provider already works.
+func TestLocalProviderNeedsNoKey(t *testing.T) {
+	gw := newAPIGateway(t)
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+	}{
+		{"add ollama", "POST", "/api/providers", addBody("ollama", "", "sk-1", true)},
+		{"add lmstudio", "POST", "/api/providers", addBody("lmstudio", "", "sk-1", true)},
+		{"remove lmstudio", "DELETE", "/api/providers/lmstudio", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, body := gw.call(t, tt.method, tt.path, tt.body)
+			e := wantError(t, resp, body, http.StatusBadRequest, "provider_key_not_needed")
+			var b struct{ Code string }
+			json.Unmarshal([]byte(tt.body), &b)
+			code := cmp.Or(b.Code, "lmstudio")
+			if want := "already available as " + code + "/<model>"; !strings.Contains(e.Error.Message, want) {
+				t.Errorf("message %q does not say %q", e.Error.Message, want)
+			}
+		})
 	}
 }

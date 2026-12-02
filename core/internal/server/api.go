@@ -19,6 +19,9 @@ func (s *Server) routeAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/providers", s.listProviders)
 	mux.HandleFunc("POST /api/providers", s.addProvider)
 	mux.HandleFunc("DELETE /api/providers/{code}", s.removeProvider)
+	mux.HandleFunc("GET /api/tokens", s.listTokens)
+	mux.HandleFunc("POST /api/tokens", s.addToken)
+	mux.HandleFunc("DELETE /api/tokens/{name}", s.removeToken)
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) *llm.APIError {
@@ -36,10 +39,16 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) *llm.APIError {
 }
 
 type statusResponse struct {
-	PID     int    `json:"pid"`
-	DataDir string `json:"data_dir"`
+	PID       int            `json:"pid"`
+	DataDir   string         `json:"data_dir"`
+	Providers []providerView `json:"providers"`
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, statusResponse{PID: os.Getpid(), DataDir: s.DataDir})
+	providers, err := s.providerViews(r.Context())
+	if err != nil {
+		s.internalError(w, "status", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, statusResponse{PID: os.Getpid(), DataDir: s.DataDir, Providers: providers})
 }

@@ -34,16 +34,24 @@ type providerView struct {
 
 // listProviders never returns a key, only whether there is one.
 func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	providers, err := s.DB.Providers(ctx)
+	data, err := s.providerViews(r.Context())
 	if err != nil {
 		s.internalError(w, "list providers", err)
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": data})
+}
+
+// providerViews lists the providers the gateway knows, with key states from the
+// request's snapshot and model counts from the database.
+func (s *Server) providerViews(ctx context.Context) ([]providerView, error) {
+	providers, err := s.DB.Providers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	models, err := s.DB.Models(ctx, "")
 	if err != nil {
-		s.internalError(w, "list providers", err)
-		return
+		return nil, err
 	}
 	counts := map[string]int{}
 	for _, m := range models {
@@ -69,7 +77,7 @@ func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
 			Models:  counts[p.Code],
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": data})
+	return data, nil
 }
 
 func keyState(key, kind string, err error) string {
@@ -163,8 +171,7 @@ func (s *Server) planProvider(ctx context.Context, req addProviderRequest) (stor
 				fmt.Sprintf("%s is a built-in provider with a fixed address, drop --base-url", req.Code))
 		}
 		if spec.Kind == provider.KindLocal {
-			return store.Provider{}, badRequest("provider_key_not_needed",
-				fmt.Sprintf("%s runs on this machine and needs no key", req.Code))
+			return store.Provider{}, localKeyError(req.Code)
 		}
 		if !found { // serve adds built-in providers on start; this is only a safety net
 			existing = store.Provider{Code: spec.Code, Name: spec.Name, Kind: spec.Kind, BaseURL: spec.BaseURL}
@@ -232,7 +239,7 @@ func (s *Server) removeProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.Builtin && p.Kind == provider.KindLocal {
-		writeError(w, badRequest("provider_key_not_needed", fmt.Sprintf("%s runs on this machine and has no key", code)))
+		writeError(w, localKeyError(code))
 		return
 	}
 
@@ -284,6 +291,13 @@ func (s *Server) changeFailed(w http.ResponseWriter, op, code string, err error)
 func (s *Server) internalError(w http.ResponseWriter, op string, err error) {
 	s.Logger.Error(op, "error", err)
 	writeError(w, internalError())
+}
+
+// localKeyError tells the user there is nothing to do: keys add adds a key, not a
+// provider, and a local provider works without one.
+func localKeyError(code string) *llm.APIError {
+	return badRequest("provider_key_not_needed",
+		fmt.Sprintf("%s is a local provider and needs no key — it's already available as %s/<model>", code, code))
 }
 
 func badRequest(code, msg string) *llm.APIError {

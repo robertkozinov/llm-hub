@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -90,7 +88,7 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 		keys = secrets.Keychain{Service: secrets.KeychainService}
 	}
 	logger := slog.New(slog.NewTextHandler(out, nil))
-	token := newPassword()
+	token := server.NewPassword()
 	srv, err := server.New(ctx, server.Deps{
 		DB:           db,
 		Secrets:      keys,
@@ -172,14 +170,6 @@ func printHints(ctx context.Context, db *store.DB, dataDir string, out io.Writer
 	if tokens, err := db.Tokens(ctx); err == nil && len(tokens) == 0 {
 		fmt.Fprintln(out, "No gateway passwords yet: create one for your programs with llmhub tokens add <name>")
 	}
-}
-
-// newPassword is "llmhub_" and 32 random bytes: long and random enough that a plain
-// sha256 of it is safe to store (ADR 4).
-func newPassword() string {
-	b := make([]byte, 32)
-	rand.Read(b) // never fails since Go 1.24
-	return "llmhub_" + base64.RawURLEncoding.EncodeToString(b)
 }
 
 func listen(port int) (net.Listener, error) {
