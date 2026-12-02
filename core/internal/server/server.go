@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/robertkozinov/llm-hub/core/internal/catalog"
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
@@ -29,6 +30,11 @@ type Deps struct {
 	DataDir      string
 	Logger       *slog.Logger
 
+	// Catalog marks models with prices and limits (ADR 5); nil: loaded from DataDir.
+	Catalog *catalog.Catalog
+	// UpdateCatalog fetches a fresh catalog for models sync; nil: no update.
+	UpdateCatalog func(context.Context) (*catalog.Catalog, error)
+
 	// Zero means the value from package defaults.
 	MaxBodyBytes      int64
 	KeepAliveInterval time.Duration
@@ -42,6 +48,7 @@ type Server struct {
 	handler http.Handler
 	state   atomic.Pointer[state]
 	writeMu sync.Mutex // one change of the store and its snapshot at a time
+	catalog atomic.Pointer[catalog.Catalog]
 }
 
 // New builds the first snapshot: it reads every provider key from the keychain.
@@ -52,6 +59,14 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 	d.MaxBodyBytes = cmp.Or(d.MaxBodyBytes, defaults.MaxBodyBytes)
 	d.KeepAliveInterval = cmp.Or(d.KeepAliveInterval, defaults.KeepAliveInterval)
 	s := &Server{Deps: d}
+	cat := d.Catalog
+	if cat == nil {
+		var err error
+		if cat, err = catalog.Load(d.DataDir); err != nil {
+			return nil, err
+		}
+	}
+	s.catalog.Store(cat)
 	if err := s.rebuild(ctx); err != nil {
 		return nil, err
 	}

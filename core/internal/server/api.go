@@ -22,6 +22,8 @@ func (s *Server) routeAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/tokens", s.listTokens)
 	mux.HandleFunc("POST /api/tokens", s.addToken)
 	mux.HandleFunc("DELETE /api/tokens/{name}", s.removeToken)
+	mux.HandleFunc("GET /api/models", s.listModels)
+	mux.HandleFunc("POST /api/models/sync", s.syncModels)
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) *llm.APIError {

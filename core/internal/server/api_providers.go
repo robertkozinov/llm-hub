@@ -124,10 +124,7 @@ func (s *Server) addProvider(w http.ResponseWriter, r *http.Request) {
 			writeError(w, apiErr)
 			return
 		}
-		models = []store.Model{}
-		for _, m := range list {
-			models = append(models, store.Model{Name: m.ID})
-		}
+		models = s.annotate(p.Code, list)
 	}
 
 	err := s.change(ctx, func() error {

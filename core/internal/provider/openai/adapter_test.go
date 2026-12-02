@@ -410,13 +410,15 @@ func TestChat_SlowBodyIsNotCut(t *testing.T) {
 		io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "application/json")
 		body := `{"id":"c1","object":"chat.completion","created":1,"model":"m","choices":[]}`
-		for i := range body { // ~150 ms in total, 2 ms between bytes
+		// ~375 ms in total, well past the timeout; 5 ms between bytes, far below it,
+		// so that a scheduler stall under -race does not look like silence.
+		for i := range body {
 			io.WriteString(w, body[i:i+1])
 			w.(http.Flusher).Flush()
-			time.Sleep(2 * time.Millisecond)
+			time.Sleep(5 * time.Millisecond)
 		}
 	})
-	conn.IdleTimeout = 50 * time.Millisecond
+	conn.IdleTimeout = 100 * time.Millisecond
 	if _, err := chat(t, conn); err != nil {
 		t.Errorf("slow body was cut: %v", err)
 	}

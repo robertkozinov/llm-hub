@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/robertkozinov/llm-hub/core/internal/catalog"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/provider/openai"
 	"github.com/robertkozinov/llm-hub/core/internal/secrets"
@@ -64,12 +65,22 @@ func newGatewayWith(t *testing.T, opt func(*Deps), upstreams ...http.Handler) *g
 	return startGateway(t, db, keys, opt)
 }
 
+// testCatalog knows two models of "fake": a chat model with a price and an embedding model.
+const testCatalog = `{"fake":{"models":{
+	"m1":{"name":"Model One","limit":{"context":1000,"output":100},"cost":{"input":1.5,"output":2},"tool_call":true},
+	"emb":{"name":"Embedder","modalities":{"output":["embedding"]}}}}}`
+
 func startGateway(t *testing.T, db *store.DB, keys *testSecrets, opt func(*Deps)) *gateway {
 	t.Helper()
+	cat, err := catalog.Parse([]byte(testCatalog))
+	if err != nil {
+		t.Fatal(err)
+	}
 	logs := &syncBuffer{}
 	d := Deps{
 		DB:           db,
 		Secrets:      keys,
+		Catalog:      cat,
 		Adapter:      openai.New(http.DefaultClient),
 		ServiceToken: testToken,
 		DataDir:      t.TempDir(),
@@ -147,6 +158,16 @@ func (s *testSecrets) Delete(name string) error {
 		return err
 	}
 	return s.mem.Delete(name)
+}
+
+// sync runs models sync and fails the test if it does not answer 200.
+func (g *gateway) sync(t *testing.T, body string) []byte {
+	t.Helper()
+	resp, data := g.call(t, "POST", "/api/models/sync", body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("models sync: %d %s", resp.StatusCode, data)
+	}
+	return data
 }
 
 // call sends a request with the gateway password and returns the response with its body read.

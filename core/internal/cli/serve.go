@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/robertkozinov/llm-hub/core/internal/catalog"
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/provider/openai"
@@ -34,6 +35,8 @@ type serveOptions struct {
 	OwnDataDir bool
 	Port       int
 	Secrets    secrets.Store // nil: the keychain
+	// UpdateCatalog fetches a fresh model catalog for models sync; nil: from models.dev.
+	UpdateCatalog func(context.Context) (*catalog.Catalog, error)
 	// Zero: the setting serve.shutdown_timeout, else the default.
 	ShutdownTimeout time.Duration
 }
@@ -87,19 +90,41 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 	if keys == nil {
 		keys = secrets.Keychain{Service: secrets.KeychainService}
 	}
+	updateCatalog := opts.UpdateCatalog
+	if updateCatalog == nil {
+		updateCatalog = func(ctx context.Context) (*catalog.Catalog, error) {
+			if err := (catalog.Updater{}).Update(ctx, opts.DataDir); err != nil {
+				return nil, err
+			}
+			return catalog.Load(opts.DataDir)
+		}
+	}
 	logger := slog.New(slog.NewTextHandler(out, nil))
 	token := server.NewPassword()
 	srv, err := server.New(ctx, server.Deps{
-		DB:           db,
-		Secrets:      keys,
-		Adapter:      openai.New(provider.NewHTTPClient()),
-		ServiceToken: token,
-		DataDir:      opts.DataDir,
-		Logger:       logger,
+		DB:            db,
+		Secrets:       keys,
+		Adapter:       openai.New(provider.NewHTTPClient()),
+		ServiceToken:  token,
+		DataDir:       opts.DataDir,
+		Logger:        logger,
+		UpdateCatalog: updateCatalog,
 	})
 	if err != nil {
 		return err
 	}
+	// Local models change with ollama pull; refreshing them must not delay the start,
+	// and must end before the database is closed.
+	syncCtx, stopSync := context.WithCancel(ctx)
+	syncDone := make(chan struct{})
+	go func() {
+		defer close(syncDone)
+		srv.SyncLocal(syncCtx)
+	}()
+	defer func() {
+		stopSync()
+		<-syncDone
+	}()
 	printHints(ctx, db, opts.DataDir, out)
 
 	ln, err := listen(opts.Port)

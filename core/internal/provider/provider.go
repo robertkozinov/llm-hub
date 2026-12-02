@@ -60,3 +60,13 @@ func NewHTTPClient() *http.Client {
 	t.MaxIdleConnsPerHost = 16 // default 2 would reconnect on every parallel request
 	return &http.Client{Transport: t}
 }
+
+// ModelDetails is what a local runtime says about one of its models. Pointer fields
+// are nil when it does not say.
+type ModelDetails struct {
+	Chat       bool
+	Context    *int64
+	ToolCall   *bool
+	Reasoning  *bool
+	Attachment *bool
+}
