@@ -1,50 +1,80 @@
-// Package server is the gateway's HTTP API in the OpenAI format (ADR 2).
+// Package server is the gateway's HTTP API: /v1 in the OpenAI format (ADR 2) and
+// /api for our CLI and GUI (ADR 11).
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
-	"github.com/robertkozinov/llm-hub/core/internal/router"
+	"github.com/robertkozinov/llm-hub/core/internal/secrets"
+	"github.com/robertkozinov/llm-hub/core/internal/store"
 )
 
 type Deps struct {
-	GatewayToken string
-	Router       *router.Router // providers with their keys already read
+	DB           *store.DB
+	Secrets      secrets.Store // provider keys by keychain_ref
 	Adapter      provider.Adapter
+	ServiceToken string // opens /api and /v1; new on every start, never stored
+	DataDir      string
 	Logger       *slog.Logger
+
+	// Zero means the value from package defaults.
+	MaxBodyBytes      int64
+	KeepAliveInterval time.Duration
 }
 
-type server struct {
+// Server is the only writer of the keychain and the database (ADR 11). Requests read
+// an immutable snapshot of providers and passwords; a change builds a new snapshot
+// and swaps it in whole, so the hot path takes no locks.
+type Server struct {
 	Deps
+	handler http.Handler
+	state   atomic.Pointer[state]
+	writeMu sync.Mutex // one change of the store and its snapshot at a time
 }
 
-func New(d Deps) http.Handler {
+// New builds the first snapshot: it reads every provider key from the keychain.
+func New(ctx context.Context, d Deps) (*Server, error) {
 	if d.Logger == nil {
 		d.Logger = slog.New(slog.DiscardHandler)
 	}
-	s := &server{Deps: d}
+	d.MaxBodyBytes = cmp.Or(d.MaxBodyBytes, defaults.MaxBodyBytes)
+	d.KeepAliveInterval = cmp.Or(d.KeepAliveInterval, defaults.KeepAliveInterval)
+	s := &Server{Deps: d}
+	if err := s.rebuild(ctx); err != nil {
+		return nil, err
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/chat/completions", s.chat)
 	mux.HandleFunc("/v1/chat/completions", methodNotAllowed(http.MethodPost))
 	mux.HandleFunc("GET /v1/models", s.models)
 	mux.HandleFunc("/v1/models", methodNotAllowed(http.MethodGet))
+	s.routeAPI(mux)
 	mux.HandleFunc("/", notFound)
 
-	return s.logRequests(s.auth(mux))
+	s.handler = s.logRequests(s.auth(mux))
+	return s, nil
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handler.ServeHTTP(w, r)
 }
 
 // logProviderError leaves out the provider's own message: it may quote the API key
 // ("Incorrect API key provided: sk-...") or the user's text. The client still gets it.
-func (s *server) logProviderError(msg, code string, err error) {
+func (s *Server) logProviderError(msg, code string, err error) {
 	attrs := []any{"provider", code}
 	var up *provider.UpstreamError
 	var ue *url.Error
@@ -105,7 +135,7 @@ func infoFrom(ctx context.Context) *requestInfo {
 }
 
 // logRequests writes one line per request. It never logs bodies, headers or keys.
-func (s *server) logRequests(next http.Handler) http.Handler {
+func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		ri := &requestInfo{}

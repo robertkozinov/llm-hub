@@ -14,22 +14,32 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/robertkozinov/llm-hub/core/internal/provider"
+	"github.com/robertkozinov/llm-hub/core/internal/runfile"
+	"github.com/robertkozinov/llm-hub/core/internal/secrets"
+	"github.com/robertkozinov/llm-hub/core/internal/store"
 )
 
-const testToken = "test-gateway-token-0123456789"
+const testAPIKey = "sk-fake-provider-key"
 
-func writeConfig(t *testing.T, providerURL string, perm os.FileMode) string {
+// newDataDir is a data directory whose database has a cloud provider "fake" at
+// providerURL; its key is in the returned store.
+func newDataDir(t *testing.T, providerURL string) (string, secrets.Store) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "config.json")
-	data := fmt.Sprintf(`{"gateway_token":%q,"providers":[{"code":"fake","base_url":%q,"api_key":"sk-fake-provider-key"}]}`,
-		testToken, providerURL)
-	if err := os.WriteFile(path, []byte(data), perm); err != nil {
+	dir := filepath.Join(t.TempDir(), "data")
+	db, err := store.Open(context.Background(), filepath.Join(dir, dbName))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(path, perm); err != nil { // WriteFile's perm is masked by umask
+	defer db.Close()
+	p := store.Provider{Code: "fake", Name: "fake", Kind: provider.KindCloud, BaseURL: providerURL, KeychainRef: "fake"}
+	if err := db.SaveProvider(context.Background(), p, nil); err != nil {
 		t.Fatal(err)
 	}
-	return path
+	keys := secrets.NewMemory()
+	keys.Set("fake", testAPIKey)
+	return dir, keys
 }
 
 func freePort(t *testing.T) int {
@@ -43,29 +53,36 @@ func freePort(t *testing.T) int {
 }
 
 type running struct {
-	addr string
-	out  *syncBuffer
-	stop context.CancelFunc
-	done chan error
+	addr  string
+	token string // the service password from serve.json
+	out   *syncBuffer
+	stop  context.CancelFunc
+	done  chan error
 }
 
-// start runs runServe in the background and waits until it accepts connections.
-func start(t *testing.T, configPath string) *running {
+// start runs runServe in the background and waits until it has written serve.json
+// and accepts connections.
+func start(t *testing.T, opts serveOptions) *running {
 	t.Helper()
-	port := freePort(t)
+	if opts.Port == 0 {
+		opts.Port = freePort(t)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
-	r := &running{addr: fmt.Sprintf("127.0.0.1:%d", port), out: &syncBuffer{}, stop: cancel, done: make(chan error, 1)}
-	go func() { r.done <- runServe(ctx, configPath, port, r.out) }()
+	r := &running{addr: fmt.Sprintf("127.0.0.1:%d", opts.Port), out: &syncBuffer{}, stop: cancel, done: make(chan error, 1)}
+	go func() { r.done <- runServe(ctx, opts, r.out) }()
 	t.Cleanup(func() {
 		cancel()
 		<-r.done
 	})
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for {
-		if c, err := net.Dial("tcp", r.addr); err == nil {
-			c.Close()
-			return r
+		if info, err := runfile.Read(opts.DataDir); err == nil && info.Port == opts.Port {
+			if c, err := net.Dial("tcp", r.addr); err == nil {
+				c.Close()
+				r.token = info.Token
+				return r
+			}
 		}
 		select {
 		case err := <-r.done:
@@ -77,6 +94,18 @@ func start(t *testing.T, configPath string) *running {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+func (r *running) get(t *testing.T, path string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest("GET", "http://"+r.addr+path, nil)
+	req.Header.Set("Authorization", "Bearer "+r.token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp
 }
 
 // waitStopped cancels the server and returns runServe's result.
@@ -100,14 +129,6 @@ func modelsUpstream() http.HandlerFunc {
 	}
 }
 
-func TestServe_MissingConfig(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "nope", "config.json")
-	err := runServe(t.Context(), path, freePort(t), io.Discard)
-	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "config.json") {
-		t.Errorf("err = %v, want it to name the missing config file", err)
-	}
-}
-
 func TestServe_PortBusy(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -116,63 +137,148 @@ func TestServe_PortBusy(t *testing.T) {
 	defer ln.Close()
 	port := ln.Addr().(*net.TCPAddr).Port
 
-	up := httptest.NewServer(modelsUpstream())
-	defer up.Close()
-	err = runServe(t.Context(), writeConfig(t, up.URL, 0o600), port, io.Discard)
+	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	err = runServe(t.Context(), serveOptions{DataDir: dir, Port: port, Secrets: keys}, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "in use") || !strings.Contains(err.Error(), fmt.Sprint(port)) {
 		t.Errorf("err = %v, want a message that port %d is busy", err, port)
+	}
+	if _, err := runfile.Read(dir); err == nil {
+		t.Error("serve.json written although serve did not start")
 	}
 }
 
 func TestServe_StartsAndStops(t *testing.T) {
 	up := httptest.NewServer(modelsUpstream())
 	defer up.Close()
-	r := start(t, writeConfig(t, up.URL, 0o600))
+	dir, keys := newDataDir(t, up.URL)
+	r := start(t, serveOptions{DataDir: dir, Secrets: keys})
 
 	if !strings.Contains(r.out.String(), r.addr) {
 		t.Errorf("output does not show the address %s:\n%s", r.addr, r.out)
 	}
-	req, _ := http.NewRequest("GET", "http://"+r.addr+"/v1/models", nil)
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if resp := r.get(t, "/v1/models"); resp.StatusCode != http.StatusOK {
 		t.Errorf("GET /v1/models = %d, want 200", resp.StatusCode)
+	}
+	info, err := os.Stat(filepath.Join(dir, runfile.Name))
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("serve.json: %v, %v; want mode 600", info, err)
 	}
 
 	if err := r.waitStopped(t, 6*time.Second); err != nil {
 		t.Errorf("runServe = %v, want nil after a normal stop", err)
 	}
-	if out := r.out.String(); strings.Contains(out, testToken) || strings.Contains(out, "sk-fake-provider-key") {
+	if _, err := runfile.Read(dir); err == nil {
+		t.Error("serve.json is still there after the stop")
+	}
+	if out := r.out.String(); strings.Contains(out, r.token) || strings.Contains(out, testAPIKey) {
 		t.Errorf("output leaks a secret:\n%s", out)
 	}
 }
 
-func TestServe_PrintsConfigWarnings(t *testing.T) {
-	up := httptest.NewServer(modelsUpstream())
-	defer up.Close()
-	r := start(t, writeConfig(t, up.URL, 0o644))
-	if !strings.Contains(r.out.String(), "chmod 600") {
-		t.Errorf("no warning about file permissions:\n%s", r.out)
+// After kill -9 serve.json stays behind; the next serve must start anyway.
+func TestServe_StaleRunFile(t *testing.T) {
+	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	if err := runfile.Write(dir, runfile.Info{PID: 1, Port: freePort(t), Token: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	r := start(t, serveOptions{DataDir: dir, Secrets: keys})
+	if r.token == "old" {
+		t.Error("serve.json was not replaced")
+	}
+}
+
+func TestServe_AlreadyRunning(t *testing.T) {
+	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	first := start(t, serveOptions{DataDir: dir, Secrets: keys})
+
+	err := runServe(t.Context(), serveOptions{DataDir: dir, Port: freePort(t), Secrets: keys}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "already running") || !strings.Contains(err.Error(), first.addr[len("127.0.0.1:"):]) {
+		t.Errorf("err = %v, want already running on the first port", err)
+	}
+	if info, _ := runfile.Read(dir); info.Token != first.token {
+		t.Error("the second serve replaced serve.json of the first one")
+	}
+}
+
+// The default directory is ours and is closed; a directory given with --data-dir
+// may be the user's own folder and is left as it is.
+func TestServe_DataDirModes(t *testing.T) {
+	tests := []struct {
+		name    string
+		own     bool
+		mode    os.FileMode // 0: the directory does not exist
+		wantDir os.FileMode
+	}{
+		{"default directory is closed", true, 0o755, 0o700},
+		{"default directory is created closed", true, 0, 0o700},
+		{"--data-dir is left as it is", false, 0o755, 0o755},
+		{"--data-dir is created closed", false, 0, 0o700},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "data")
+			if tt.mode != 0 {
+				if err := os.Mkdir(dir, tt.mode); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(dir, tt.mode); err != nil { // Mkdir's mode is masked by umask
+					t.Fatal(err)
+				}
+			}
+			start(t, serveOptions{DataDir: dir, OwnDataDir: tt.own, Secrets: secrets.NewMemory()})
+			info, err := os.Stat(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != tt.wantDir {
+				t.Errorf("mode %o, want %o", got, tt.wantDir)
+			}
+		})
+	}
+}
+
+func TestServe_Hints(t *testing.T) {
+	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := start(t, serveOptions{DataDir: dir, Secrets: keys})
+	out := r.out.String()
+	for _, want := range []string{"config.json is no longer used", "llmhub keys add", "llmhub tokens add"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output has no %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestServe_ShutdownTimeoutSetting(t *testing.T) {
+	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	db, err := store.Open(context.Background(), filepath.Join(dir, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetSetting(context.Background(), store.SettingShutdownTimeout, "7s"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	r := start(t, serveOptions{DataDir: dir, Secrets: keys})
+	r.waitStopped(t, 3*time.Second)
+	if !strings.Contains(r.out.String(), "up to 7s") {
+		t.Errorf("the setting was not used:\n%s", r.out)
 	}
 }
 
 // A request that finishes within the shutdown timeout gets its full answer.
 func TestServe_StopLetsShortRequestFinish(t *testing.T) {
-	old := shutdownTimeout
-	shutdownTimeout = 2 * time.Second
-	t.Cleanup(func() { shutdownTimeout = old })
-
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
 		time.Sleep(300 * time.Millisecond) // still answering when the stop begins
 		io.WriteString(w, `{"id":"c1","object":"chat.completion","created":1,"model":"m1","choices":[]}`)
 	}))
 	defer up.Close()
-	r := start(t, writeConfig(t, up.URL, 0o600))
+	dir, keys := newDataDir(t, up.URL)
+	r := start(t, serveOptions{DataDir: dir, Secrets: keys, ShutdownTimeout: 2 * time.Second})
 
 	type result struct {
 		status int
@@ -182,7 +288,7 @@ func TestServe_StopLetsShortRequestFinish(t *testing.T) {
 	go func() {
 		req, _ := http.NewRequest("POST", "http://"+r.addr+"/v1/chat/completions",
 			strings.NewReader(`{"model":"fake/m1","messages":[]}`))
-		req.Header.Set("Authorization", "Bearer "+testToken)
+		req.Header.Set("Authorization", "Bearer "+r.token)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			got <- result{err: err}
@@ -203,10 +309,6 @@ func TestServe_StopLetsShortRequestFinish(t *testing.T) {
 
 // A stream that outlives the shutdown timeout is cut, and so is its provider request.
 func TestServe_OpenStreamDoesNotBlockStop(t *testing.T) {
-	old := shutdownTimeout
-	shutdownTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { shutdownTimeout = old })
-
 	providerCanceled := make(chan struct{})
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
@@ -216,11 +318,12 @@ func TestServe_OpenStreamDoesNotBlockStop(t *testing.T) {
 		close(providerCanceled)
 	}))
 	defer up.Close()
-	r := start(t, writeConfig(t, up.URL, 0o600))
+	dir, keys := newDataDir(t, up.URL)
+	r := start(t, serveOptions{DataDir: dir, Secrets: keys, ShutdownTimeout: 200 * time.Millisecond})
 
 	req, _ := http.NewRequest("POST", "http://"+r.addr+"/v1/chat/completions",
 		strings.NewReader(`{"model":"fake/m1","stream":true,"messages":[]}`))
-	req.Header.Set("Authorization", "Bearer "+testToken)
+	req.Header.Set("Authorization", "Bearer "+r.token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

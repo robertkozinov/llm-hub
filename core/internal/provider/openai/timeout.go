@@ -19,7 +19,7 @@ func timeoutCause(what string, d time.Duration) error {
 // startFirstByteTimer cancels the request if the headers do not arrive in time.
 // Stop it as soon as client.Do returns.
 func startFirstByteTimer(c provider.Conn, cancel context.CancelCauseFunc) *time.Timer {
-	d := cmp.Or(c.FirstByteTimeout, defaults.FirstByteTimeout)
+	d := cmp.Or(c.FirstByteTimeout, defaults.CloudFirstByteTimeout)
 	cause := timeoutCause("no response headers from provider", d)
 	return time.AfterFunc(d, func() { cancel(cause) })
 }
@@ -33,7 +33,7 @@ type idleReader struct {
 }
 
 func watchIdle(r io.Reader, c provider.Conn, cancel context.CancelCauseFunc) *idleReader {
-	d := cmp.Or(c.IdleTimeout, defaults.IdleTimeout)
+	d := cmp.Or(c.IdleTimeout, defaults.CloudIdleTimeout)
 	cause := timeoutCause("no data from provider", d)
 	return &idleReader{r: r, timeout: d, timer: time.AfterFunc(d, func() { cancel(cause) })}
 }

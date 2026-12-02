@@ -5,9 +5,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"time"
-
-	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 )
 
 const (
@@ -20,9 +17,6 @@ type Spec struct {
 	Name    string
 	Kind    string
 	BaseURL string
-	// Zero means the general value; only providers that are known to need more set these.
-	FirstByteTimeout time.Duration
-	IdleTimeout      time.Duration
 }
 
 // Builtin is the list of providers that work without --base-url (ADR 11). Addresses are
@@ -36,11 +30,8 @@ var Builtin = []Spec{
 	{Code: "groq", Name: "Groq", Kind: KindCloud, BaseURL: "https://api.groq.com/openai/v1"},
 	{Code: "mistral", Name: "Mistral", Kind: KindCloud, BaseURL: "https://api.mistral.ai/v1"},
 	{Code: "xai", Name: "xAI", Kind: KindCloud, BaseURL: "https://api.x.ai/v1"},
-	{
-		Code: "ollama", Name: "Ollama", Kind: KindLocal, BaseURL: "http://127.0.0.1:11434/v1",
-		FirstByteTimeout: defaults.OllamaFirstByteTimeout,
-		IdleTimeout:      defaults.OllamaIdleTimeout,
-	},
+	{Code: "ollama", Name: "Ollama", Kind: KindLocal, BaseURL: "http://127.0.0.1:11434/v1"},
+	{Code: "lmstudio", Name: "LM Studio", Kind: KindLocal, BaseURL: "http://127.0.0.1:1234/v1"},
 }
 
 func BuiltinSpec(code string) (Spec, bool) {

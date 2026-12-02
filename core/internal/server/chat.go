@@ -6,27 +6,20 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"time"
 
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/sse"
 )
 
-// Images arrive as base64 inside the JSON. A var so tests can lower it.
-var maxBodyBytes int64 = 32 << 20
-
-// Silence longer than this makes the gateway send ": keep-alive" to the client. A var so tests can lower it.
-var keepAliveInterval = 15 * time.Second
-
-func (s *server) chat(w http.ResponseWriter, r *http.Request) {
-	req, apiErr := readChatRequest(w, r)
+func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
+	req, apiErr := readChatRequest(w, r, s.MaxBodyBytes)
 	if apiErr != nil {
 		writeError(w, apiErr)
 		return
 	}
 
-	target, apiErr := s.Router.Resolve(req.Model)
+	target, apiErr := stateFrom(r.Context()).router.Resolve(req.Model)
 	if apiErr != nil {
 		writeError(w, apiErr)
 		return
@@ -51,7 +44,7 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request) {
 
 // chatStream answers with SSE. Errors before the first byte are plain JSON with a status;
 // after that the status is already sent, so an error becomes the last event, without [DONE].
-func (s *server) chatStream(w http.ResponseWriter, r *http.Request, conn provider.Conn, req *llm.ChatRequest) {
+func (s *Server) chatStream(w http.ResponseWriter, r *http.Request, conn provider.Conn, req *llm.ChatRequest) {
 	// The adapter always asks the provider for usage; the client gets it only if it asked too.
 	wantUsage := req.StreamOptions != nil && req.StreamOptions.IncludeUsage
 
@@ -62,7 +55,7 @@ func (s *server) chatStream(w http.ResponseWriter, r *http.Request, conn provide
 	}
 	defer stream.Close() // also cancels the provider request if the client left
 
-	sw, err := sse.NewWriter(w, keepAliveInterval)
+	sw, err := sse.NewWriter(w, s.KeepAliveInterval)
 	if err != nil {
 		s.Logger.Error("stream", "error", err)
 		writeError(w, internalError())
@@ -97,7 +90,7 @@ func (s *server) chatStream(w http.ResponseWriter, r *http.Request, conn provide
 	}
 }
 
-func (s *server) providerFailed(w http.ResponseWriter, r *http.Request, code string, err error) {
+func (s *Server) providerFailed(w http.ResponseWriter, r *http.Request, code string, err error) {
 	if r.Context().Err() != nil {
 		return // the client is gone, nobody to answer
 	}
@@ -105,7 +98,7 @@ func (s *server) providerFailed(w http.ResponseWriter, r *http.Request, code str
 	writeError(w, provider.MapError(err))
 }
 
-func readChatRequest(w http.ResponseWriter, r *http.Request) (*llm.ChatRequest, *llm.APIError) {
+func readChatRequest(w http.ResponseWriter, r *http.Request, maxBodyBytes int64) (*llm.ChatRequest, *llm.APIError) {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {

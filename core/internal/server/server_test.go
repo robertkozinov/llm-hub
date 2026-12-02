@@ -14,8 +14,7 @@ import (
 	"testing"
 
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
-	"github.com/robertkozinov/llm-hub/core/internal/router"
-	"github.com/robertkozinov/llm-hub/core/internal/secrets"
+	"github.com/robertkozinov/llm-hub/core/internal/store"
 )
 
 const okResponse = `{"id":"c1","object":"chat.completion","created":1,"model":"gpt-4o-2024-08-06",
@@ -117,11 +116,10 @@ func TestProviderKeyMissing(t *testing.T) {
 		io.WriteString(w, okResponse)
 	}))
 	t.Cleanup(up.Close)
-	gw := startGateway(t, []router.Entry{{
-		Conn:   provider.Conn{Code: "openai", BaseURL: up.URL},
-		Kind:   provider.KindCloud,
-		KeyErr: secrets.ErrNotFound,
-	}})
+	db := openTestDB(t)
+	// The entry points at the keychain, but the key is not there (deleted in Keychain Access).
+	saveProvider(t, db, store.Provider{Code: "openai", Name: "OpenAI", Kind: provider.KindCloud, BaseURL: up.URL, KeychainRef: "openai"})
+	gw := startGateway(t, db, newTestSecrets(), nil)
 
 	for _, stream := range []string{"false", "true"} {
 		resp, body := gw.call(t, "POST", "/v1/chat/completions", `{"model":"openai/gpt-4o","messages":[],"stream":`+stream+`}`)
@@ -140,16 +138,28 @@ func TestProviderKeyMissing(t *testing.T) {
 	}
 }
 
-func TestModels_SecretStoreFailure(t *testing.T) {
-	gw := startGateway(t, []router.Entry{{
-		Conn:   provider.Conn{Code: "openai", BaseURL: "http://127.0.0.1:1"},
-		Kind:   provider.KindCloud,
-		KeyErr: errors.New("keychain: read openai: exit status 51"),
-	}})
-	resp, body := gw.call(t, "GET", "/v1/models", "")
-	e := wantError(t, resp, body, http.StatusBadGateway, "provider_unavailable")
-	if !strings.Contains(e.Error.Message, "keychain") || strings.Contains(e.Error.Message, "exit status") {
-		t.Errorf("message %q: want the reason without keychain internals", e.Error.Message)
+// A keychain failure for one provider leaves the others working, and the details go
+// to the log, not to the client.
+func TestSecretStoreFailure(t *testing.T) {
+	db := openTestDB(t)
+	saveProvider(t, db, store.Provider{Code: "openai", Name: "OpenAI", Kind: provider.KindCloud, BaseURL: "http://127.0.0.1:1", KeychainRef: "openai"})
+	up := httptest.NewServer(replyJSON(200, modelsResponse))
+	t.Cleanup(up.Close)
+	saveProvider(t, db, store.Provider{Code: "local", Name: "local", Kind: provider.KindLocal, BaseURL: up.URL})
+	keys := newTestSecrets()
+	keys.fail(errors.New("keychain: read openai: exit status 51"), nil, nil)
+	gw := startGateway(t, db, keys, nil)
+
+	resp, body := gw.call(t, "POST", "/v1/chat/completions", `{"model":"openai/gpt-4o","messages":[]}`)
+	e := wantError(t, resp, body, http.StatusServiceUnavailable, "secret_store_unavailable")
+	if strings.Contains(e.Error.Message, "exit status") {
+		t.Errorf("message %q leaks keychain details", e.Error.Message)
+	}
+	gw.logs.waitFor(t, "exit status 51")
+
+	resp, body = gw.call(t, "GET", "/v1/models", "")
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "local/m1") {
+		t.Errorf("/v1/models: status %d, body %s; want the local provider's models", resp.StatusCode, body)
 	}
 }
 
@@ -179,12 +189,9 @@ func TestChat_RequestErrors(t *testing.T) {
 }
 
 func TestChat_BodySizeLimit(t *testing.T) {
-	old := maxBodyBytes
-	maxBodyBytes = 1 << 20 // the real 32 MB takes seconds under -race
-	t.Cleanup(func() { maxBodyBytes = old })
-
 	var gotBig atomic.Bool
-	gw := newGateway(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	lowLimit := func(d *Deps) { d.MaxBodyBytes = 1 << 20 } // the real 32 MB takes seconds under -race
+	gw := newGatewayWith(t, lowLimit, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n, _ := io.Copy(io.Discard, r.Body)
 		gotBig.Store(n > 1<<19)
 		io.WriteString(w, okResponse)
@@ -340,7 +347,7 @@ func TestLogs_NoProviderErrorText(t *testing.T) {
 
 func TestLogProviderError_DropsURL(t *testing.T) {
 	logs := &syncBuffer{}
-	s := &server{Deps: Deps{Logger: slog.New(slog.NewTextHandler(logs, nil))}}
+	s := &Server{Deps: Deps{Logger: slog.New(slog.NewTextHandler(logs, nil))}}
 	err := fmt.Errorf("fake: %w", &url.Error{Op: "Post", URL: "https://host/v1/chat/completions?key=sk-secret", Err: errors.New("connection refused")})
 
 	s.logProviderError("provider error", "fake", err)

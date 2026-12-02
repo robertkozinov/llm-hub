@@ -75,8 +75,10 @@ func TestBuiltin(t *testing.T) {
 			}
 		})
 	}
-	if spec, ok := BuiltinSpec("ollama"); !ok || spec.Kind != KindLocal || spec.FirstByteTimeout == 0 {
-		t.Errorf("ollama = %+v, %v; want a local provider with its own timeouts", spec, ok)
+	for _, code := range []string{"ollama", "lmstudio"} {
+		if spec, ok := BuiltinSpec(code); !ok || spec.Kind != KindLocal {
+			t.Errorf("%s = %+v, %v; want a local provider", code, spec, ok)
+		}
 	}
 	if _, ok := BuiltinSpec("nope"); ok {
 		t.Error("BuiltinSpec found a provider that is not built in")

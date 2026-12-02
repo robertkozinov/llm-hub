@@ -346,8 +346,12 @@ func TestSetting(t *testing.T) {
 	if _, ok, err := db.Setting(ctx, "serve.shutdown_timeout"); err != nil || ok {
 		t.Errorf("missing setting: ok=%v err=%v, want ok=false", ok, err)
 	}
-	mustExec(t, db, `INSERT INTO setting (key, value) VALUES ('serve.shutdown_timeout', '10s')`)
-	if v, ok, err := db.Setting(ctx, "serve.shutdown_timeout"); err != nil || !ok || v != "10s" {
-		t.Errorf("got %q ok=%v err=%v, want 10s", v, ok, err)
+	for _, v := range []string{"10s", "20s"} { // the second write replaces the first
+		if err := db.SetSetting(ctx, "serve.shutdown_timeout", v); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok, err := db.Setting(ctx, "serve.shutdown_timeout"); err != nil || !ok || got != v {
+			t.Errorf("got %q ok=%v err=%v, want %s", got, ok, err, v)
+		}
 	}
 }

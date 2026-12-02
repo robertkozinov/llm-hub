@@ -39,7 +39,7 @@ func (a *Adapter) ChatStream(ctx context.Context, c provider.Conn, req *llm.Chat
 		cancel:   cancel,
 		body:     resp.Body,
 		idle:     idle,
-		events:   sse.NewReader(idle),
+		events:   sse.NewReader(idle, 0),
 	}, nil
 }
 

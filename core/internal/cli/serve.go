@@ -2,77 +2,122 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/robertkozinov/llm-hub/core/internal/config"
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/provider/openai"
-	"github.com/robertkozinov/llm-hub/core/internal/router"
+	"github.com/robertkozinov/llm-hub/core/internal/runfile"
 	"github.com/robertkozinov/llm-hub/core/internal/secrets"
 	"github.com/robertkozinov/llm-hub/core/internal/server"
+	"github.com/robertkozinov/llm-hub/core/internal/store"
 )
 
-// A var so tests can lower it.
-var shutdownTimeout = defaults.ShutdownTimeout
+const dbName = "llmhub.db"
 
-func newServeCmd() *cobra.Command {
-	defaultPath, _ := config.DefaultPath()
-	var (
-		configPath string
-		port       int
-	)
+type serveOptions struct {
+	DataDir string
+	// OwnDataDir is true for the default directory: it holds only our data, so serve
+	// makes it 0700. A directory from --data-dir may be the user's own folder.
+	OwnDataDir bool
+	Port       int
+	Secrets    secrets.Store // nil: the keychain
+	// Zero: the setting serve.shutdown_timeout, else the default.
+	ShutdownTimeout time.Duration
+}
+
+func newServeCmd(dataDir *dataDirFlag) *cobra.Command {
+	var port int
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Start the gateway on 127.0.0.1",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if configPath == "" {
-				return errors.New("cannot find the default config.json location, pass it with --config <path>")
+			dir, own, err := dataDir.resolve()
+			if err != nil {
+				return err
 			}
-			return runServe(cmd.Context(), configPath, port, cmd.ErrOrStderr())
+			return runServe(cmd.Context(), serveOptions{DataDir: dir, OwnDataDir: own, Port: port}, cmd.ErrOrStderr())
 		},
 	}
-	cmd.Flags().StringVar(&configPath, "config", defaultPath, "path to config.json")
 	cmd.Flags().IntVar(&port, "port", 4000, "port on 127.0.0.1")
 	return cmd
 }
 
 // runServe returns after ctx is done and the server has stopped.
-func runServe(ctx context.Context, configPath string, port int, out io.Writer) error {
-	cfg, warnings, err := config.Load(configPath)
+func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
+	if opts.OwnDataDir {
+		if err := os.MkdirAll(opts.DataDir, 0o700); err != nil {
+			return fmt.Errorf("create data directory: %w", err)
+		}
+		if err := os.Chmod(opts.DataDir, 0o700); err != nil {
+			return fmt.Errorf("data directory: %w", err)
+		}
+	}
+	if port, ok := runningPort(ctx, opts.DataDir); ok {
+		return fmt.Errorf("llmhub serve is already running on port %d", port)
+	}
+
+	db, err := store.Open(ctx, filepath.Join(opts.DataDir, dbName))
 	if err != nil {
 		return err
 	}
-	for _, w := range warnings {
-		fmt.Fprintln(out, "Warning:", w)
+	defer db.Close()
+	if err := db.SyncBuiltin(ctx, provider.Builtin); err != nil {
+		return err
+	}
+	shutdownTimeout := opts.ShutdownTimeout
+	if shutdownTimeout == 0 {
+		shutdownTimeout = durationSetting(ctx, db, store.SettingShutdownTimeout, defaults.ShutdownTimeout, out)
 	}
 
-	handler := server.New(server.Deps{
-		GatewayToken: cfg.GatewayToken,
-		Router:       router.New(configEntries(cfg.Providers)),
+	keys := opts.Secrets
+	if keys == nil {
+		keys = secrets.Keychain{Service: secrets.KeychainService}
+	}
+	logger := slog.New(slog.NewTextHandler(out, nil))
+	token := newPassword()
+	srv, err := server.New(ctx, server.Deps{
+		DB:           db,
+		Secrets:      keys,
 		Adapter:      openai.New(provider.NewHTTPClient()),
-		Logger:       slog.New(slog.NewTextHandler(out, nil)),
+		ServiceToken: token,
+		DataDir:      opts.DataDir,
+		Logger:       logger,
 	})
+	if err != nil {
+		return err
+	}
+	printHints(ctx, db, opts.DataDir, out)
 
-	ln, err := listen(port)
+	ln, err := listen(opts.Port)
 	if err != nil {
 		return err
 	}
 	// No WriteTimeout: it would cut streams that run for minutes.
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	httpSrv := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second}
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.Serve(ln) }()
+	go func() { serveErr <- httpSrv.Serve(ln) }()
+	// Written only once the port is ours, so that whoever reads it can connect.
+	if err := runfile.Write(opts.DataDir, runfile.Info{PID: os.Getpid(), Port: opts.Port, Token: token}); err != nil {
+		httpSrv.Close()
+		return err
+	}
+	defer runfile.Remove(opts.DataDir)
 	fmt.Fprintf(out, "LLM Hub is listening on http://%s/v1\n", ln.Addr())
 
 	select {
@@ -85,37 +130,56 @@ func runServe(ctx context.Context, configPath string, port int, out io.Writer) e
 	// ctx is already done, so Shutdown gets its own deadline.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		// Closing the connections cancels the request contexts and with them the provider requests.
 		fmt.Fprintln(out, "Time is up, cutting the remaining requests")
-		srv.Close()
+		httpSrv.Close()
 	}
 	return nil
 }
 
-// configEntries keeps the behavior of config.json, which has no provider kind:
-// a provider without api_key is called without a key, as before.
-func configEntries(providers []config.Provider) []router.Entry {
-	entries := make([]router.Entry, 0, len(providers))
-	for _, p := range providers {
-		spec, _ := provider.BuiltinSpec(p.Code)
-		e := router.Entry{
-			Conn: provider.Conn{
-				Code:             p.Code,
-				BaseURL:          p.BaseURL,
-				APIKey:           p.APIKey,
-				FirstByteTimeout: spec.FirstByteTimeout,
-				IdleTimeout:      spec.IdleTimeout,
-			},
-			Kind: provider.KindCloud,
-		}
-		if p.APIKey == "" {
-			e.Kind = provider.KindLocal
-			e.KeyErr = secrets.ErrNotFound
-		}
-		entries = append(entries, e)
+// runningPort reports a serve that answers on the port from serve.json. A file left
+// by a killed serve points at a port nobody answers on, and is simply replaced.
+func runningPort(ctx context.Context, dataDir string) (int, bool) {
+	info, err := runfile.Read(dataDir)
+	if err != nil {
+		return 0, false
 	}
-	return entries
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	c := &apiClient{base: fmt.Sprintf("http://127.0.0.1:%d", info.Port), token: info.Token}
+	if err := c.do(ctx, http.MethodGet, "/api/status", nil, nil); err != nil {
+		return 0, false
+	}
+	return info.Port, true
+}
+
+func durationSetting(ctx context.Context, db *store.DB, key string, def time.Duration, out io.Writer) time.Duration {
+	d, ok, err := db.DurationSetting(ctx, key)
+	if err != nil {
+		fmt.Fprintf(out, "Warning: %v; using %s\n", err, def)
+	}
+	if !ok {
+		return def
+	}
+	return d
+}
+
+func printHints(ctx context.Context, db *store.DB, dataDir string, out io.Writer) {
+	if _, err := os.Stat(filepath.Join(dataDir, "config.json")); err == nil {
+		fmt.Fprintln(out, "Warning: config.json is no longer used: add keys with llmhub keys add <provider>, then delete the file")
+	}
+	if tokens, err := db.Tokens(ctx); err == nil && len(tokens) == 0 {
+		fmt.Fprintln(out, "No gateway passwords yet: create one for your programs with llmhub tokens add <name>")
+	}
+}
+
+// newPassword is "llmhub_" and 32 random bytes: long and random enough that a plain
+// sha256 of it is safe to store (ADR 4).
+func newPassword() string {
+	b := make([]byte, 32)
+	rand.Read(b) // never fails since Go 1.24
+	return "llmhub_" + base64.RawURLEncoding.EncodeToString(b)
 }
 
 func listen(port int) (net.Listener, error) {

@@ -17,7 +17,7 @@ type Conn struct {
 	BaseURL string
 	APIKey  string // empty for providers without keys (Ollama)
 
-	// Zero means the value from package defaults.
+	// Resolved for the provider's kind by whoever builds the Conn; zero means the cloud default.
 	FirstByteTimeout time.Duration // wait for the response headers
 	IdleTimeout      time.Duration // silence inside the response body
 }

@@ -245,12 +245,10 @@ func TestChat_InvalidResponseJSON(t *testing.T) {
 }
 
 func TestChat_ResponseTooLarge(t *testing.T) {
-	old := maxResponseBytes
-	maxResponseBytes = 100
-	t.Cleanup(func() { maxResponseBytes = old })
-
 	conn := upstream(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, okResponse) })
-	_, err := chat(t, conn)
+	a := New(http.DefaultClient)
+	a.MaxResponseBytes = 100
+	_, err := a.Chat(context.Background(), conn, mustRequest(t, `{"model":"m","messages":[]}`))
 	if err == nil || !strings.Contains(err.Error(), "larger than") {
 		t.Errorf("want too-large error, got %v", err)
 	}

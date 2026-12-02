@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"net/http"
@@ -9,15 +10,32 @@ import (
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 )
 
-// auth checks "Authorization: Bearer <gateway password>" on every route.
-// Hashes are compared instead of the strings so that timing reveals neither the
-// password nor its length.
-func (s *server) auth(next http.Handler) http.Handler {
-	want := sha256.Sum256([]byte(s.GatewayToken))
+// auth checks "Authorization: Bearer <password>" on every route and pins the
+// snapshot for the rest of the request. The service password opens /api and /v1;
+// a gateway password from tokens add opens /v1 only. Passwords are compared by
+// their sha256, so timing reveals neither a password nor its length: the map lookup
+// is over hashes of long random strings.
+func (s *Server) auth(next http.Handler) http.Handler {
+	service := sha256.Sum256([]byte(s.ServiceToken))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		st := s.state.Load()
 		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		got := sha256.Sum256([]byte(token))
-		if !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+		bearer := strings.EqualFold(scheme, "Bearer")
+		_, isUser := st.tokens[got]
+
+		switch {
+		case bearer && subtle.ConstantTimeCompare(got[:], service[:]) == 1:
+		case bearer && isUser && strings.HasPrefix(r.URL.Path, "/api/"):
+			writeError(w, &llm.APIError{
+				HTTPStatus: http.StatusForbidden,
+				Message:    "this gateway password opens only /v1: /api is for the llmhub CLI and GUI",
+				Type:       "invalid_request_error",
+				Code:       "forbidden",
+			})
+			return
+		case bearer && isUser:
+		default:
 			writeError(w, &llm.APIError{
 				HTTPStatus: http.StatusUnauthorized,
 				Message:    "invalid gateway password: send it as Authorization: Bearer <password>",
@@ -26,6 +44,6 @@ func (s *server) auth(next http.Handler) http.Handler {
 			})
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), stateKey{}, st)))
 	})
 }

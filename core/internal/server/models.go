@@ -15,8 +15,8 @@ import (
 // models asks all providers in parallel. A cloud provider without a key is skipped
 // silently: it has no models until the key is added. A failed provider is skipped
 // and logged; if every provider fails, the client gets 502 with the reason for each.
-func (s *server) models(w http.ResponseWriter, r *http.Request) {
-	entries := s.Router.Entries()
+func (s *Server) models(w http.ResponseWriter, r *http.Request) {
+	entries := stateFrom(r.Context()).router.Entries()
 	lists := make([][]llm.Model, len(entries))
 	failures := make([]string, len(entries))
 

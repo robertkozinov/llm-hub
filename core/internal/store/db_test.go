@@ -19,27 +19,68 @@ func openTest(t *testing.T) (*DB, string) {
 	return db, path
 }
 
-func TestOpen_CreatesPrivateFiles(t *testing.T) {
-	_, path := openTest(t)
-
+// SQLite creates -wal and -shm with the mode of the database file, so the file mode
+// is what keeps them private; the directory may belong to the user (--data-dir).
+func TestOpen_FileModes(t *testing.T) {
 	tests := []struct {
-		name string
-		path string
-		want os.FileMode
+		name     string
+		dirMode  os.FileMode // 0: the directory does not exist
+		fileMode os.FileMode // 0: the database does not exist
+		wantDir  os.FileMode
 	}{
-		{"directory", filepath.Dir(path), 0o700},
-		{"database", path, 0o600},
+		{"new directory", 0, 0, 0o700},
+		{"open directory stays open", 0o755, 0, 0o755},
+		{"existing open database", 0o755, 0o644, 0o755},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			info, err := os.Stat(tt.path)
+			dir := filepath.Join(t.TempDir(), "data")
+			path := filepath.Join(dir, "llmhub.db")
+			if tt.dirMode != 0 {
+				mustMkdir(t, dir, tt.dirMode)
+			}
+			if tt.fileMode != 0 {
+				if err := os.WriteFile(path, nil, tt.fileMode); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path, tt.fileMode); err != nil { // WriteFile's mode is masked by umask
+					t.Fatal(err)
+				}
+			}
+
+			db, err := Open(context.Background(), path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := info.Mode().Perm(); got != tt.want {
-				t.Errorf("mode %o, want %o", got, tt.want)
-			}
+			defer db.Close()
+			mustExec(t, db, `INSERT INTO setting (key, value) VALUES ('k', 'v')`) // makes SQLite write the -wal file
+
+			wantMode(t, dir, tt.wantDir)
+			wantMode(t, path, 0o600)
+			wantMode(t, path+"-wal", 0o600)
+			wantMode(t, path+"-shm", 0o600)
 		})
+	}
+}
+
+func mustMkdir(t *testing.T, dir string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(dir, mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, mode); err != nil { // MkdirAll's mode is masked by umask
+		t.Fatal(err)
+	}
+}
+
+func wantMode(t *testing.T, path string, want os.FileMode) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != want {
+		t.Errorf("%s: mode %o, want %o", filepath.Base(path), got, want)
 	}
 }
 

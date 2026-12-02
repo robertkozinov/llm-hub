@@ -34,6 +34,11 @@ func NewRootCmd() *cobra.Command {
 		SilenceUsage:  true, // a failed serve should not print the help
 		SilenceErrors: true, // Execute prints the error itself
 	}
-	root.AddCommand(newServeCmd())
+	dataDir := &dataDirFlag{}
+	def, _ := defaultDataDir()
+	root.PersistentFlags().StringVar(&dataDir.value, "data-dir", def, "directory of the database and serve.json")
+	dataDir.changed = func() bool { return root.PersistentFlags().Changed("data-dir") }
+
+	root.AddCommand(newServeCmd(dataDir), newKeysCmd(dataDir))
 	return root
 }

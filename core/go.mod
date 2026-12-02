@@ -6,6 +6,7 @@ require (
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/spf13/cobra v1.10.2
 	github.com/zalando/go-keyring v0.2.8
+	golang.org/x/term v0.48.0
 	modernc.org/sqlite v1.63.0
 )
 

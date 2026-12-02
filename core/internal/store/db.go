@@ -26,8 +26,9 @@ type DB struct {
 }
 
 // Open creates the database if needed and applies the migrations.
-// The directory is 0700: SQLite creates the -wal and -shm files, which hold
-// table data, with the default umask, so the directory is what keeps them private.
+// The database file is made 0600 before SQLite opens it: SQLite gives the -wal and
+// -shm files, which hold table data too, the mode of the database file. The mode of an
+// existing directory is left alone: it may be the user's own folder (--data-dir).
 func Open(ctx context.Context, path string) (*DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create data directory: %w", err)
@@ -36,7 +37,11 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
+	err = f.Chmod(0o600) // an existing file keeps its mode on open
 	f.Close()
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
 
 	db, err := sql.Open("sqlite", dsn(path))
 	if err != nil {

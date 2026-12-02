@@ -4,6 +4,7 @@ package openai
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 )
@@ -20,13 +22,12 @@ const (
 	maxErrorText = 300      // keep at most this much of a non-JSON error body
 )
 
-// A broken or hostile provider must not exhaust gateway memory. A var so tests can lower it.
-var maxResponseBytes int64 = 64 << 20
-
 var _ provider.Adapter = (*Adapter)(nil)
 
 type Adapter struct {
 	client *http.Client
+	// A broken or hostile provider must not exhaust gateway memory. Zero means defaults.MaxResponseBytes.
+	MaxResponseBytes int64
 }
 
 func New(client *http.Client) *Adapter {
@@ -64,7 +65,7 @@ func (a *Adapter) fetch(ctx context.Context, c provider.Conn, method, path strin
 
 	body := watchIdle(resp.Body, c, cancel)
 	defer body.Stop()
-	if err := decodeBody(body, out); err != nil {
+	if err := decodeBody(body, cmp.Or(a.MaxResponseBytes, defaults.MaxResponseBytes), out); err != nil {
 		return fmt.Errorf("%s: %w", c.Code, err) // after an idle cut, net/http reports the cancel cause
 	}
 	return nil
@@ -107,13 +108,13 @@ func (a *Adapter) do(ctx context.Context, cancel context.CancelCauseFunc, c prov
 	return resp, nil
 }
 
-func decodeBody(r io.Reader, v any) error {
-	data, err := io.ReadAll(io.LimitReader(r, maxResponseBytes+1))
+func decodeBody(r io.Reader, limit int64, v any) error {
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
 		return err
 	}
-	if int64(len(data)) > maxResponseBytes {
-		return fmt.Errorf("response is larger than %d bytes", maxResponseBytes)
+	if int64(len(data)) > limit {
+		return fmt.Errorf("response is larger than %d bytes", limit)
 	}
 	if err := json.Unmarshal(data, v); err != nil {
 		return fmt.Errorf("decode response: %w", err)
