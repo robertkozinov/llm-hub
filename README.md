@@ -1,4 +1,4 @@
-# llm-hub
+# LLM Hub
 
 Локальный аналог OpenRouter для macOS: один шлюз в формате OpenAI к облачным и локальным моделям.
 
@@ -16,7 +16,7 @@ go build -o llmhub ./cmd/llmhub
 ./llmhub serve
 ```
 
-В другом терминале добавить ключ провайдера. Ключ вводится без эха и хранится в Keychain:
+В другом терминале добавить ключ провайдера. При вводе ключ не показывается на экране, хранится он в Keychain:
 
 ```bash
 ./llmhub keys add openai
@@ -35,6 +35,28 @@ go build -o llmhub ./cmd/llmhub
 ```
 
 Программа обращается к `http://127.0.0.1:4000/v1` с этим паролем как с API-ключом OpenAI и выбирает модель в форме `<провайдер>/<модель>`, например `openai/gpt-4o` или `ollama/llama3.2`. Ollama и LM Studio работают без ключа.
+
+Проверить из терминала (вместо `<пароль>` — пароль из `tokens add`):
+
+```bash
+curl http://127.0.0.1:4000/v1/chat/completions \
+  -H "Authorization: Bearer <пароль>" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "ollama/llama3.2", "messages": [{"role": "user", "content": "Привет!"}]}'
+```
+
+Или через OpenAI SDK для Python:
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:4000/v1", api_key="<пароль>")
+reply = client.chat.completions.create(
+    model="ollama/llama3.2",
+    messages=[{"role": "user", "content": "Привет!"}],
+)
+print(reply.choices[0].message.content)
+```
 
 Остальные команды: `llmhub status`, `llmhub keys list|remove`, `llmhub tokens list|remove`, `llmhub models list|sync`. Данные лежат в `~/Library/Application Support/LLM Hub` (другую папку можно указать через `--data-dir`).
 
