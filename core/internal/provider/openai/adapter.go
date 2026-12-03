@@ -3,23 +3,13 @@
 package openai
 
 import (
-	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
-	"strings"
 
-	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
-)
-
-const (
-	maxErrorBody = 64 << 10 // read at most this much of an error response
-	maxErrorText = 300      // keep at most this much of a non-JSON error body
+	"github.com/robertkozinov/llm-hub/core/internal/provider/httpx"
 )
 
 var _ provider.Adapter = (*Adapter)(nil)
@@ -55,81 +45,30 @@ func (a *Adapter) ListModels(ctx context.Context, c provider.Conn) ([]llm.Model,
 
 // fetch sends a plain (non-stream) request and decodes the JSON response into out.
 func (a *Adapter) fetch(ctx context.Context, c provider.Conn, method, path string, payload, out any) error {
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	resp, err := a.do(ctx, cancel, c, method, path, payload)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	body := watchIdle(resp.Body, c, cancel)
-	defer body.Stop()
-	if err := decodeBody(body, cmp.Or(a.MaxResponseBytes, defaults.MaxResponseBytes), out); err != nil {
-		return fmt.Errorf("%s: %w", c.Code, err) // after an idle cut, net/http reports the cancel cause
-	}
-	return nil
+	return httpx.Fetch(ctx, a.client, c, request(c, method, path, payload), readUpstreamError(c.Code), a.MaxResponseBytes, out)
 }
 
-// do sends the request and returns the response only for a 2xx status;
-// any other status becomes a *provider.UpstreamError. cancel must cancel ctx:
-// it cuts the request when the headers are late.
-func (a *Adapter) do(ctx context.Context, cancel context.CancelCauseFunc, c provider.Conn, method, path string, payload any) (*http.Response, error) {
-	var body io.Reader
-	if payload != nil {
-		b, err := json.Marshal(payload)
-		if err != nil {
-			return nil, fmt.Errorf("%s: encode request: %w", c.Code, err)
-		}
-		body = bytes.NewReader(b)
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", c.Code, err)
-	}
-	if payload != nil {
-		httpReq.Header.Set("Content-Type", "application/json")
-	}
+func request(c provider.Conn, method, path string, payload any) httpx.Request {
+	h := http.Header{}
 	if c.APIKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+c.APIKey)
+		h.Set("Authorization", "Bearer "+c.APIKey)
 	}
-
-	timer := startFirstByteTimer(c, cancel)
-	resp, err := a.client.Do(httpReq)
-	timer.Stop()
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", c.Code, err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		defer resp.Body.Close()
-		return nil, readUpstreamError(c.Code, resp)
-	}
-	return resp, nil
-}
-
-func decodeBody(r io.Reader, limit int64, v any) error {
-	data, err := io.ReadAll(io.LimitReader(r, limit+1))
-	if err != nil {
-		return err
-	}
-	if int64(len(data)) > limit {
-		return fmt.Errorf("response is larger than %d bytes", limit)
-	}
-	if err := json.Unmarshal(data, v); err != nil {
-		return fmt.Errorf("decode response: %w", err)
-	}
-	return nil
+	return httpx.Request{Method: method, URL: c.BaseURL + path, Header: h, Payload: payload}
 }
 
 // readUpstreamError understands the OpenAI error shape, Ollama's {"error":"text"},
 // numeric codes, and falls back to the start of the body for non-JSON responses.
-func readUpstreamError(providerCode string, resp *http.Response) *provider.UpstreamError {
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
+func readUpstreamError(providerCode string) httpx.ReadError {
+	return func(status int, header http.Header, data []byte) error {
+		return parseUpstreamError(providerCode, status, header, data)
+	}
+}
+
+func parseUpstreamError(providerCode string, status int, header http.Header, data []byte) *provider.UpstreamError {
 	e := &provider.UpstreamError{
 		Provider:   providerCode,
-		Status:     resp.StatusCode,
-		RetryAfter: resp.Header.Get("Retry-After"),
+		Status:     status,
+		RetryAfter: header.Get("Retry-After"),
 	}
 
 	var envelope struct {
@@ -144,10 +83,7 @@ func readUpstreamError(providerCode string, resp *http.Response) *provider.Upstr
 	}
 
 	if e.Message == "" {
-		e.Message = cutText(strings.TrimSpace(string(data)), maxErrorText)
-	}
-	if e.Message == "" {
-		e.Message = http.StatusText(resp.StatusCode)
+		e.Message = httpx.FallbackMessage(status, data)
 	}
 	return e
 }
@@ -178,11 +114,4 @@ func rawCode(raw json.RawMessage) string {
 		return ""
 	}
 	return string(raw)
-}
-
-func cutText(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return strings.ToValidUTF8(s[:n], "")
 }
