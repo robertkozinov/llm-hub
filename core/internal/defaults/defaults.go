@@ -21,6 +21,8 @@ const (
 const (
 	// How long unfinished requests may run after Ctrl+C.
 	ShutdownTimeout = 5 * time.Second
+	// After the shutdown timeout: how long stopped requests get to send their last error event.
+	StopRequestsWait = time.Second
 
 	// GET /models of a provider: for /v1/models and for the key check in keys add.
 	ListModelsTimeout = 10 * time.Second
@@ -33,6 +35,9 @@ const (
 	MaxEventBytes = 32 << 20
 	// Silence longer than this makes the gateway send ": keep-alive" to a streaming client.
 	KeepAliveInterval = 15 * time.Second
+
+	// Request log entries waiting for the database; when full, new entries are dropped and counted.
+	RequestLogQueue = 4096
 
 	CatalogDownloadTimeout = 30 * time.Second
 	CatalogMaxBytes        = 32 << 20
