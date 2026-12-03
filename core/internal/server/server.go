@@ -18,6 +18,7 @@ import (
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
+	"github.com/robertkozinov/llm-hub/core/internal/reqlog"
 	"github.com/robertkozinov/llm-hub/core/internal/secrets"
 	"github.com/robertkozinov/llm-hub/core/internal/store"
 )
@@ -38,6 +39,7 @@ type Deps struct {
 	// Zero means the value from package defaults.
 	MaxBodyBytes      int64
 	KeepAliveInterval time.Duration
+	LogQueue          int // entries of the request log waiting for the database
 }
 
 // Server is the only writer of the keychain and the database (ADR 11). Requests read
@@ -49,6 +51,13 @@ type Server struct {
 	state   atomic.Pointer[state]
 	writeMu sync.Mutex // one change of the store and its snapshot at a time
 	catalog atomic.Pointer[catalog.Catalog]
+
+	log *reqlog.Writer
+	// stopCtx is cancelled by StopRequests: requests still running end with
+	// gateway_shutting_down instead of being cut without a word.
+	stopCtx context.Context
+	stop    context.CancelFunc
+	active  sync.WaitGroup // running /v1/chat/completions requests
 }
 
 // New builds the first snapshot: it reads every provider key from the keychain.
@@ -70,6 +79,8 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 	if err := s.rebuild(ctx); err != nil {
 		return nil, err
 	}
+	s.stopCtx, s.stop = context.WithCancel(context.Background())
+	s.log = reqlog.Start(d.DB.AddLog, d.LogQueue, d.Logger)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/chat/completions", s.chat)
@@ -85,6 +96,29 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
+}
+
+// StopRequests ends the chat requests that are still running: a stream gets an error
+// event, a plain request a 503, and both get their log entries. Then it waits up to
+// wait for them to return. Call it when the graceful shutdown of http.Server is out of time.
+func (s *Server) StopRequests(wait time.Duration) {
+	s.stop()
+	done := make(chan struct{})
+	go func() {
+		s.active.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(wait):
+	}
+}
+
+// Close writes the rest of the request log. Call it after the HTTP server has stopped:
+// entries of requests that end later are dropped and counted.
+func (s *Server) Close() {
+	s.stop()
+	s.log.Close()
 }
 
 // logProviderError leaves out the provider's own message: it may quote the API key
@@ -134,10 +168,20 @@ func internalError() *llm.APIError {
 	}
 }
 
-// requestInfo is filled by handlers and written to the log once the request is done.
+// requestInfo is filled by auth and the handlers and is written to the server log and,
+// for chat requests, to the request log once the request is done. Only the handler's
+// goroutine touches it.
 type requestInfo struct {
 	provider string
 	model    string
+
+	client     string // set by auth: the password's name, or "llmhub"
+	token      string // the gateway password's name; empty for the service password
+	chat       bool   // a /v1/chat/completions request, goes to the request log
+	stream     bool
+	errCode    string
+	usage      *llm.Usage
+	firstToken time.Duration // streams: time to the first chunk from the provider
 }
 
 type requestInfoKey struct{}
@@ -165,6 +209,9 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 			}
 		}
 
+		if ri.chat {
+			s.log.Add(logEntry(start, status, ri))
+		}
 		s.Logger.Info("request",
 			"method", r.Method,
 			"path", r.URL.Path,

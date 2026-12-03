@@ -113,6 +113,9 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Runs after the HTTP server has stopped (defers run last first) and before db.Close:
+	// the request log queue is written out.
+	defer srv.Close()
 	// Local models change with ollama pull; refreshing them must not delay the start,
 	// and must end before the database is closed.
 	syncCtx, stopSync := context.WithCancel(ctx)
@@ -154,8 +157,10 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
-		// Closing the connections cancels the request contexts and with them the provider requests.
-		fmt.Fprintln(out, "Time is up, cutting the remaining requests")
+		// Streams get a "gateway is shutting down" error event and every request its log
+		// entry; a request that still hangs is cut when the connections close.
+		fmt.Fprintln(out, "Time is up, stopping the remaining requests")
+		srv.StopRequests(defaults.StopRequestsWait)
 		httpSrv.Close()
 	}
 	return nil
