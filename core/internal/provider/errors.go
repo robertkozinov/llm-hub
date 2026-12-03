@@ -21,6 +21,10 @@ func MapError(err error) *llm.APIError {
 	if errors.As(err, &up) {
 		return mapUpstream(up)
 	}
+	var apiErr *llm.APIError // the adapter's own answer, e.g. Unsupported
+	if errors.As(err, &apiErr) {
+		return apiErr
+	}
 
 	var netErr net.Error
 	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) {
