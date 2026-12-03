@@ -19,6 +19,8 @@ import (
 	"github.com/robertkozinov/llm-hub/core/internal/catalog"
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
+	"github.com/robertkozinov/llm-hub/core/internal/provider/anthropic"
+	"github.com/robertkozinov/llm-hub/core/internal/provider/gemini"
 	"github.com/robertkozinov/llm-hub/core/internal/provider/openai"
 	"github.com/robertkozinov/llm-hub/core/internal/runfile"
 	"github.com/robertkozinov/llm-hub/core/internal/secrets"
@@ -104,7 +106,7 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 	srv, err := server.New(ctx, server.Deps{
 		DB:            db,
 		Secrets:       keys,
-		Adapter:       openai.New(provider.NewHTTPClient()),
+		Adapter:       adapters(provider.NewHTTPClient()),
 		ServiceToken:  token,
 		DataDir:       opts.DataDir,
 		Logger:        logger,
@@ -159,6 +161,15 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 		httpSrv.Close()
 	}
 	return nil
+}
+
+// adapters speak each provider's API (ADR 3); they share one HTTP client and its connections.
+func adapters(client *http.Client) provider.Mux {
+	return provider.Mux{
+		provider.APIOpenAI:    openai.New(client),
+		provider.APIAnthropic: anthropic.New(client),
+		provider.APIGemini:    gemini.New(client),
+	}
 }
 
 // runningPort reports a serve that answers on the port from serve.json. A file left
