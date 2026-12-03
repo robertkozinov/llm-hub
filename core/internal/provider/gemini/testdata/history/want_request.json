@@ -1,0 +1,67 @@
+{
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Weather in Paris and Rome?"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "functionCall": {
+            "args": {
+              "city": "Paris"
+            },
+            "name": "get_weather"
+          },
+          "thoughtSignature": "sig-1"
+        },
+        {
+          "functionCall": {
+            "args": {
+              "city": "Rome"
+            },
+            "id": "fc-2",
+            "name": "get_weather"
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "functionResponse": {
+            "name": "get_weather",
+            "response": {
+              "temp": 18
+            }
+          }
+        },
+        {
+          "functionResponse": {
+            "id": "fc-2",
+            "name": "get_weather",
+            "response": {
+              "result": "12C, rain"
+            }
+          }
+        },
+        {
+          "text": "Summarize."
+        }
+      ]
+    }
+  ],
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "Be helpful."
+      }
+    ]
+  }
+}

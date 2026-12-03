@@ -1,0 +1,63 @@
+[
+  {
+    "id": "resp-5",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "gemini-3-pro-preview",
+    "choices": [
+      {
+        "index": 0,
+        "delta": {
+          "role": "assistant",
+          "content": "Checking."
+        },
+        "finish_reason": null
+      }
+    ]
+  },
+  {
+    "id": "resp-5",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "gemini-3-pro-preview",
+    "choices": [
+      {
+        "index": 0,
+        "delta": {
+          "tool_calls": [
+            {
+              "index": 0,
+              "id": "call_llmhub_id1",
+              "type": "function",
+              "function": {
+                "name": "get_weather",
+                "arguments": "{\"city\":\"Paris\"}"
+              },
+              "extra_content": {
+                "google": {
+                  "thought_signature": "sig-9"
+                }
+              }
+            }
+          ]
+        },
+        "finish_reason": "tool_calls"
+      }
+    ]
+  },
+  {
+    "id": "resp-5",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "gemini-3-pro-preview",
+    "choices": [],
+    "usage": {
+      "prompt_tokens": 20,
+      "completion_tokens": 8,
+      "total_tokens": 28,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  }
+]

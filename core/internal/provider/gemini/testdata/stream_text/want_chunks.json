@@ -1,0 +1,66 @@
+[
+  {
+    "id": "resp-4",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "gemini-2.5-flash",
+    "choices": [
+      {
+        "index": 0,
+        "delta": {
+          "role": "assistant",
+          "reasoning": "Greeting back."
+        },
+        "finish_reason": null
+      }
+    ]
+  },
+  {
+    "id": "resp-4",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "gemini-2.5-flash",
+    "choices": [
+      {
+        "index": 0,
+        "delta": {
+          "content": "Hel"
+        },
+        "finish_reason": null
+      }
+    ]
+  },
+  {
+    "id": "resp-4",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "gemini-2.5-flash",
+    "choices": [
+      {
+        "index": 0,
+        "delta": {
+          "content": "lo!"
+        },
+        "finish_reason": "stop"
+      }
+    ]
+  },
+  {
+    "id": "resp-4",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "gemini-2.5-flash",
+    "choices": [],
+    "usage": {
+      "prompt_tokens": 3,
+      "completion_tokens": 9,
+      "total_tokens": 12,
+      "completion_tokens_details": {
+        "reasoning_tokens": 7
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  }
+]

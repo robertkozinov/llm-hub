@@ -1,0 +1,9 @@
+{"model":"gemini-3-pro-preview","messages":[
+  {"role":"system","content":"Be helpful."},
+  {"role":"user","content":"Weather in Paris and Rome?"},
+  {"role":"assistant","content":null,"tool_calls":[
+     {"id":"call_llmhub_aaa","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"},"extra_content":{"google":{"thought_signature":"sig-1"}}},
+     {"id":"fc-2","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Rome\"}"}}]},
+  {"role":"tool","tool_call_id":"call_llmhub_aaa","content":"{\"temp\":18}"},
+  {"role":"tool","tool_call_id":"fc-2","content":"12C, rain"},
+  {"role":"user","content":"Summarize."}]}

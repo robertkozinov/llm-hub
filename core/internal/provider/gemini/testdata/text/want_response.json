@@ -1,0 +1,36 @@
+{
+  "id": "resp-1",
+  "object": "chat.completion",
+  "created": 1700000000,
+  "model": "gemini-2.5-flash",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"answer\":\"a dot\"}",
+        "reasoning": "Looking at the image..."
+      },
+      "finish_reason": "stop"
+    },
+    {
+      "index": 1,
+      "message": {
+        "role": "assistant",
+        "content": "{\"answer\":\"pixel\"}"
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 300,
+    "completion_tokens": 45,
+    "total_tokens": 345,
+    "completion_tokens_details": {
+      "reasoning_tokens": 25
+    },
+    "prompt_tokens_details": {
+      "cached_tokens": 100
+    }
+  }
+}
