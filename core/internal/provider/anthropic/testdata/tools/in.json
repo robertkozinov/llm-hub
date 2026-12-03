@@ -1,0 +1,7 @@
+{"model":"claude-sonnet-4-6","messages":[{"role":"user","content":"Weather in Paris and Rome?"}],
+ "tools":[
+   {"type":"function","function":{"name":"get_weather","description":"Current weather","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]},"strict":true},"cache_control":{"type":"ephemeral"}},
+   {"type":"function","function":{"name":"now"}},
+   {"type":"web_search_20250305","name":"web_search","max_uses":2}],
+ "tool_choice":"required","parallel_tool_calls":false,
+ "response_format":{"type":"json_schema","json_schema":{"name":"x","schema":{"type":"object"}}}}

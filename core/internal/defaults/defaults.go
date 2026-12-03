@@ -34,6 +34,9 @@ const (
 	// Silence longer than this makes the gateway send ": keep-alive" to a streaming client.
 	KeepAliveInterval = 15 * time.Second
 
+	// max_tokens for Anthropic when neither the client nor the catalog gives one: the API requires it.
+	AnthropicMaxTokens = 4096
+
 	CatalogDownloadTimeout = 30 * time.Second
 	CatalogMaxBytes        = 32 << 20
 )
