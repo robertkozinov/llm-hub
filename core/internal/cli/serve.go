@@ -160,7 +160,11 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 		return err
 	case <-ctx.Done():
 	}
-	fmt.Fprintf(out, "Stopping: waiting up to %s for unfinished requests, press Ctrl+C again to quit now\n", shutdownTimeout)
+	if n := srv.Running(); n > 0 {
+		fmt.Fprintf(out, "Stopping: waiting up to %s for %d unfinished requests, press Ctrl+C again to quit now\n", shutdownTimeout, n)
+	} else {
+		fmt.Fprintln(out, "Stopping")
+	}
 
 	// ctx is already done, so Shutdown gets its own deadline.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)

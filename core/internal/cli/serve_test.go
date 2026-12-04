@@ -252,7 +252,13 @@ func TestServe_Hints(t *testing.T) {
 }
 
 func TestServe_ShutdownTimeoutSetting(t *testing.T) {
-	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		time.Sleep(300 * time.Millisecond) // still answering when the stop begins
+		io.WriteString(w, `{"id":"c1","object":"chat.completion","created":1,"model":"m1","choices":[]}`)
+	}))
+	defer up.Close()
+	dir, keys := newDataDir(t, up.URL)
 	db, err := store.Open(context.Background(), filepath.Join(dir, dbName))
 	if err != nil {
 		t.Fatal(err)
@@ -263,9 +269,32 @@ func TestServe_ShutdownTimeoutSetting(t *testing.T) {
 	db.Close()
 
 	r := start(t, serveOptions{DataDir: dir, Secrets: keys})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		req, _ := http.NewRequest("POST", "http://"+r.addr+"/v1/chat/completions",
+			strings.NewReader(`{"model":"fake/m1","messages":[]}`))
+		req.Header.Set("Authorization", "Bearer "+r.token)
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			resp.Body.Close()
+		}
+	}()
+	time.Sleep(100 * time.Millisecond) // let the request reach the provider
 	r.waitStopped(t, 3*time.Second)
-	if !strings.Contains(r.out.String(), "up to 7s") {
+	<-done
+	if !strings.Contains(r.out.String(), "up to 7s for 1 unfinished requests") {
 		t.Errorf("the setting was not used:\n%s", r.out)
+	}
+}
+
+// With nothing running, stopping says so and does not promise a wait.
+func TestServe_StopWhenIdle(t *testing.T) {
+	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	r := start(t, serveOptions{DataDir: dir, Secrets: keys})
+	r.waitStopped(t, 3*time.Second)
+	out := r.out.String()
+	if !strings.Contains(out, "Stopping") || strings.Contains(out, "waiting up to") {
+		t.Errorf("idle stop output:\n%s", out)
 	}
 }
 

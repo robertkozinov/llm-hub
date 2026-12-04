@@ -20,8 +20,7 @@ import (
 // agent loop and streams its events (ADR 13). Errors before the stream starts are plain
 // JSON with a status; after that they are error events, and done always ends the stream.
 func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
-	s.active.Add(1)
-	defer s.active.Done()
+	defer s.begin()()
 	ctx, cancel := context.WithCancelCause(r.Context())
 	defer cancel(nil)
 	defer context.AfterFunc(s.stopCtx, func() { cancel(errShuttingDown) })()

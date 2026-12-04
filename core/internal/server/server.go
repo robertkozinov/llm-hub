@@ -71,6 +71,7 @@ type Server struct {
 	stopCtx context.Context
 	stop    context.CancelFunc
 	active  sync.WaitGroup // running /v1/chat/completions requests and agent turns
+	running atomic.Int64   // how many of them, for the stopping message
 
 	mcpMu sync.Mutex     // one change of MCP servers and their env at a time
 	bg    sync.WaitGroup // work started by a request that outlives it, see background
@@ -123,6 +124,19 @@ func (s *Server) canCallTools(model string) bool {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
+
+// begin tracks a chat request or an agent turn until the returned func is called.
+func (s *Server) begin() (end func()) {
+	s.active.Add(1)
+	s.running.Add(1)
+	return func() {
+		s.running.Add(-1)
+		s.active.Done()
+	}
+}
+
+// Running is the number of unfinished chat requests and agent turns.
+func (s *Server) Running() int64 { return s.running.Load() }
 
 // StopRequests ends the chat requests that are still running: a stream gets an error
 // event, a plain request a 503, and both get their log entries. Then it waits up to
