@@ -239,6 +239,14 @@ func convertMessages(in []llm.Message) ([]any, []message, error) {
 }
 
 func assistantBlocks(m llm.Message, i int) ([]any, error) {
+	var pc providerContent
+	if raw, ok := m.Extra["provider_content"]; ok && json.Unmarshal(raw, &pc) == nil && pc.Format == reasoningFormat {
+		blocks := make([]any, len(pc.Content))
+		for j, b := range pc.Content {
+			blocks[j] = b
+		}
+		return blocks, nil // the turn as Anthropic gave it: thinking, text, tool calls and server tools
+	}
 	var blocks []any
 	// Thinking goes first and unchanged, or Anthropic rejects a turn with tool calls.
 	for _, d := range convert.Reasoning(m) {

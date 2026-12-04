@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -142,11 +143,11 @@ func (u usage) openAI() *llm.Usage {
 }
 
 type response struct {
-	ID         string  `json:"id"`
-	Model      string  `json:"model"`
-	Content    []block `json:"content"`
-	StopReason string  `json:"stop_reason"`
-	Usage      usage   `json:"usage"`
+	ID         string            `json:"id"`
+	Model      string            `json:"model"`
+	Content    []json.RawMessage `json:"content"`
+	StopReason string            `json:"stop_reason"`
+	Usage      usage             `json:"usage"`
 }
 
 func (r response) toOpenAI(created int64) *llm.ChatResponse {
@@ -154,7 +155,9 @@ func (r response) toOpenAI(created int64) *llm.ChatResponse {
 	var text, reasoning strings.Builder
 	var details []convert.ReasoningDetail
 	hasText := false
-	for _, b := range r.Content {
+	for _, raw := range r.Content {
+		var b block
+		json.Unmarshal(raw, &b)
 		switch b.Type {
 		case "text":
 			text.WriteString(b.Text)
@@ -177,6 +180,7 @@ func (r response) toOpenAI(created int64) *llm.ChatResponse {
 		msg.Content = llm.Content{Null: true}
 	}
 	convert.SetReasoning(&msg, reasoning.String(), details)
+	setProviderContent(&msg, r.Content)
 	return &llm.ChatResponse{
 		ID:      r.ID,
 		Object:  "chat.completion",
@@ -185,6 +189,35 @@ func (r response) toOpenAI(created int64) *llm.ChatResponse {
 		Choices: []llm.Choice{{Index: 0, Message: &msg, FinishReason: convert.Ptr(finishReason(r.StopReason))}},
 		Usage:   r.Usage.openAI(),
 	}
+}
+
+// ownBlocks are the blocks the OpenAI format can hold. Any other block comes from a server
+// tool (web search, code execution, MCP): Anthropic ran it, the client must not, and the
+// next turn must carry it back as it was.
+var ownBlocks = []string{"text", "thinking", "redacted_thinking", "tool_use"}
+
+// setProviderContent keeps Anthropic's whole content in the message when it has server
+// tool blocks: {"format":"anthropic-claude-v1","content":[...]}. A client sending the
+// message back gets the turn replayed exactly, citations included.
+func setProviderContent(m *llm.Message, content []json.RawMessage) {
+	for _, raw := range content {
+		var b struct {
+			Type string `json:"type"`
+		}
+		json.Unmarshal(raw, &b)
+		if !slices.Contains(ownBlocks, b.Type) {
+			if m.Extra == nil {
+				m.Extra = map[string]json.RawMessage{}
+			}
+			m.Extra["provider_content"] = convert.Raw(providerContent{Format: reasoningFormat, Content: content})
+			return
+		}
+	}
+}
+
+type providerContent struct {
+	Format  string            `json:"format"`
+	Content []json.RawMessage `json:"content"`
 }
 
 func finishReason(stop string) string {

@@ -1,0 +1,62 @@
+{
+  "id": "msg_06",
+  "object": "chat.completion",
+  "created": 1700000000,
+  "model": "claude-sonnet-4-6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "By two goals: 3-1.",
+        "provider_content": {
+          "format": "anthropic-claude-v1",
+          "content": [
+            {
+              "type": "server_tool_use",
+              "id": "srvtoolu_2",
+              "name": "web_search",
+              "input": {
+                "query": "match score"
+              }
+            },
+            {
+              "type": "web_search_tool_result",
+              "tool_use_id": "srvtoolu_2",
+              "content": [
+                {
+                  "type": "web_search_result",
+                  "url": "https://news.example/b",
+                  "title": "3-1",
+                  "encrypted_content": "enc-2"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": "By two goals: 3-1.",
+              "citations": [
+                {
+                  "type": "web_search_result_location",
+                  "url": "https://news.example/b",
+                  "title": "3-1",
+                  "encrypted_index": "ei-2",
+                  "cited_text": "3-1"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 900,
+    "completion_tokens": 40,
+    "total_tokens": 940,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    }
+  }
+}

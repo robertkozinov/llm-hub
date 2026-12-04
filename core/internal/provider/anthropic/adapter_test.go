@@ -39,7 +39,7 @@ func readRequest(t *testing.T, path string) *llm.ChatRequest {
 // (Anthropic's answer, written from the API docs). The golden files are what the adapter
 // sent to Anthropic and what it gave back.
 func TestChat_Golden(t *testing.T) {
-	for _, name := range []string{"text", "tools", "history"} {
+	for _, name := range []string{"text", "tools", "history", "server_tools"} {
 		t.Run(name, func(t *testing.T) {
 			dir := filepath.Join("testdata", name)
 			up := providertest.NewUpstream(t, 200, "application/json", providertest.Read(t, filepath.Join(dir, "upstream.json")))
@@ -59,7 +59,7 @@ func TestChat_Golden(t *testing.T) {
 }
 
 func TestChatStream_Golden(t *testing.T) {
-	for _, name := range []string{"stream_text", "stream_tools"} {
+	for _, name := range []string{"stream_text", "stream_tools", "stream_server_tools"} {
 		t.Run(name, func(t *testing.T) {
 			dir := filepath.Join("testdata", name)
 			up := providertest.NewUpstream(t, 200, "text/event-stream", providertest.Read(t, filepath.Join(dir, "upstream.sse")))

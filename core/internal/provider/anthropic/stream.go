@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
@@ -58,6 +59,10 @@ type stream struct {
 	thought int                // thinking blocks so far: the reasoning_details index
 	done    bool               // message_stop seen: the usage chunk is next, then io.EOF
 	sentEnd bool
+
+	// The content is rebuilt as it streams, for provider_content (see setProviderContent).
+	content []map[string]any
+	partial map[int]*strings.Builder // tool inputs by block index
 }
 
 type blockState struct {
@@ -69,19 +74,20 @@ type event struct {
 	Type    string          `json:"type"`
 	Index   int             `json:"index"`
 	Message response        `json:"message"`
-	Block   block           `json:"content_block"`
+	Block   json.RawMessage `json:"content_block"`
 	Delta   json.RawMessage `json:"delta"`
 	Usage   *usage          `json:"usage"`
 	Error   json.RawMessage `json:"error"`
 }
 
 type delta struct {
-	Type        string `json:"type"`
-	Text        string `json:"text"`
-	PartialJSON string `json:"partial_json"`
-	Thinking    string `json:"thinking"`
-	Signature   string `json:"signature"`
-	StopReason  string `json:"stop_reason"`
+	Type        string          `json:"type"`
+	Text        string          `json:"text"`
+	PartialJSON string          `json:"partial_json"`
+	Thinking    string          `json:"thinking"`
+	Signature   string          `json:"signature"`
+	Citation    json.RawMessage `json:"citation"`
+	StopReason  string          `json:"stop_reason"`
 }
 
 func (s *stream) Recv() (*llm.ChatResponse, error) {
@@ -132,18 +138,21 @@ func (s *stream) handle(e event) (*llm.ChatResponse, error) {
 		return s.chunk(&llm.Message{Role: "assistant", Content: llm.Content{Text: convert.Ptr("")}}, nil), nil
 
 	case "content_block_start":
-		switch e.Block.Type {
+		var b block
+		json.Unmarshal(e.Block, &b)
+		s.keep(e.Index, e.Block)
+		switch b.Type {
 		case "tool_use":
 			i := s.tools
 			s.tools++
 			s.blocks[e.Index] = blockState{kind: "tool_use", index: i}
-			return s.chunk(&llm.Message{ToolCalls: []llm.ToolCall{{Index: &i, ID: e.Block.ID, Type: "function",
-				Function: &llm.FunctionCall{Name: e.Block.Name}}}}, nil), nil
+			return s.chunk(&llm.Message{ToolCalls: []llm.ToolCall{{Index: &i, ID: b.ID, Type: "function",
+				Function: &llm.FunctionCall{Name: b.Name}}}}, nil), nil
 		case "thinking":
 			s.blocks[e.Index] = blockState{kind: "thinking", index: s.thought}
 			s.thought++
 		case "redacted_thinking":
-			d := convert.ReasoningDetail{Type: convert.ReasoningEncrypted, Data: e.Block.Data, Format: reasoningFormat, Index: s.thought}
+			d := convert.ReasoningDetail{Type: convert.ReasoningEncrypted, Data: b.Data, Format: reasoningFormat, Index: s.thought}
 			s.thought++
 			var m llm.Message
 			convert.SetReasoning(&m, "", []convert.ReasoningDetail{d})
@@ -155,6 +164,7 @@ func (s *stream) handle(e event) (*llm.ChatResponse, error) {
 		var d delta
 		json.Unmarshal(e.Delta, &d)
 		st := s.blocks[e.Index]
+		s.grow(e.Index, d)
 		if d.Text == "" && d.PartialJSON == "" && d.Thinking == "" && d.Signature == "" {
 			return nil, nil // the first input_json_delta is often empty
 		}
@@ -162,6 +172,9 @@ func (s *stream) handle(e event) (*llm.ChatResponse, error) {
 		case "text_delta":
 			return s.chunk(&llm.Message{Content: llm.Content{Text: &d.Text}}, nil), nil
 		case "input_json_delta":
+			if st.kind != "tool_use" {
+				return nil, nil // a server tool's input: Anthropic runs it, it reaches the client in provider_content
+			}
 			i := st.index
 			return s.chunk(&llm.Message{ToolCalls: []llm.ToolCall{{Index: &i,
 				Function: &llm.FunctionCall{Arguments: d.PartialJSON}}}}, nil), nil
@@ -193,7 +206,9 @@ func (s *stream) handle(e event) (*llm.ChatResponse, error) {
 		if d.StopReason == "" {
 			return nil, nil
 		}
-		return s.chunk(&llm.Message{}, convert.Ptr(finishReason(d.StopReason))), nil
+		m := &llm.Message{}
+		setProviderContent(m, s.finalContent())
+		return s.chunk(m, convert.Ptr(finishReason(d.StopReason))), nil
 
 	case "message_stop":
 		s.done = true
@@ -208,6 +223,63 @@ func (s *stream) handle(e event) (*llm.ChatResponse, error) {
 		return nil, e2
 	}
 	return nil, nil // ping, content_block_stop
+}
+
+// keep notes a block as content_block_start gives it.
+func (s *stream) keep(index int, raw json.RawMessage) {
+	var b map[string]any
+	if json.Unmarshal(raw, &b) != nil {
+		return
+	}
+	for len(s.content) <= index {
+		s.content = append(s.content, nil)
+	}
+	s.content[index] = b
+}
+
+// grow adds a delta to its block.
+func (s *stream) grow(index int, d delta) {
+	if index >= len(s.content) || s.content[index] == nil {
+		return
+	}
+	b := s.content[index]
+	appendStr := func(key, v string) {
+		old, _ := b[key].(string)
+		b[key] = old + v
+	}
+	switch d.Type {
+	case "text_delta":
+		appendStr("text", d.Text)
+	case "thinking_delta":
+		appendStr("thinking", d.Thinking)
+	case "signature_delta":
+		appendStr("signature", d.Signature)
+	case "citations_delta":
+		cites, _ := b["citations"].([]any)
+		b["citations"] = append(cites, d.Citation)
+	case "input_json_delta":
+		if s.partial == nil {
+			s.partial = map[int]*strings.Builder{}
+		}
+		if s.partial[index] == nil {
+			s.partial[index] = &strings.Builder{}
+		}
+		s.partial[index].WriteString(d.PartialJSON)
+	}
+}
+
+func (s *stream) finalContent() []json.RawMessage {
+	out := make([]json.RawMessage, 0, len(s.content))
+	for i, b := range s.content {
+		if b == nil {
+			continue
+		}
+		if p, ok := s.partial[i]; ok && json.Valid([]byte(p.String())) {
+			b["input"] = json.RawMessage(p.String())
+		}
+		out = append(out, convert.Raw(b))
+	}
+	return out
 }
 
 // mustWrap puts an "error" value back under its key for fillError.
