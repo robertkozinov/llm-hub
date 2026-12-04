@@ -253,14 +253,17 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		if ri.chat {
 			s.log.Add(logEntry(start, status, ri))
 		}
-		s.Logger.Info("request",
+		attrs := []any{
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", status,
 			"duration_ms", time.Since(start).Milliseconds(),
-			"provider", ri.provider,
-			"model", ri.model,
-		)
+		}
+		// Only model requests have them; empty fields on every /api line are noise.
+		if ri.provider != "" {
+			attrs = append(attrs, "provider", ri.provider, "model", ri.model)
+		}
+		s.Logger.Info("request", attrs...)
 	})
 }
 

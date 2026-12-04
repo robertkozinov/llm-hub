@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/robertkozinov/llm-hub/core/internal/agent"
@@ -45,6 +46,8 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 		s.storeError(w, "read conversation", err)
 		return
 	}
+	ri := infoFrom(ctx)
+	ri.provider, ri.model, _ = strings.Cut(conv.Model, "/")
 	if !s.agent.Lock(id) {
 		writeError(w, &llm.APIError{HTTPStatus: http.StatusConflict, Type: "invalid_request_error", Code: "conversation_busy",
 			Message: "the conversation is still answering the previous message"})
