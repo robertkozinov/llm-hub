@@ -2,16 +2,16 @@
 
 Контракты между ядром (`llmhub serve`), GUI, CLI и сервисом интеграций. Решения, из которых они следуют, — в `docs/adr/` (особенно ADR 2, 9, 10, 11, 12, 13).
 
-Пометка **«блок 2»** у маршрута значит: описан, но ещё не реализован. Остальные маршруты работают в `main`, и описаны по коду.
+Всё описанное реализовано и описано по коду ядра. Раздел 7 — контракт сервиса интеграций: его пишет Артём, ядро вызывает его так, как там сказано.
 
 ## Содержание
 1. [Общее](#1-общее)
 2. [Шлюз `/v1`](#2-шлюз-v1)
-3. [`/api` — реализовано](#3-api--реализовано)
-4. [`/api` — MCP и локальные модели (блок 2)](#4-api--mcp-и-локальные-модели-блок-2)
-5. [`/api` — чаты, навыки, агентный цикл (блок 2)](#5-api--чаты-навыки-агентный-цикл-блок-2)
-6. [`/internal` — для сервиса интеграций (блок 2)](#6-internal--для-сервиса-интеграций-блок-2)
-7. [Сервис интеграций :4100 (блок 2)](#7-сервис-интеграций-4100-блок-2)
+3. [`/api` — провайдеры, пароли, модели, журнал](#3-api--провайдеры-пароли-модели-журнал)
+4. [`/api` — MCP и локальные модели](#4-api--mcp-и-локальные-модели)
+5. [`/api` — чаты, навыки, агентный цикл](#5-api--чаты-навыки-агентный-цикл)
+6. [`/internal` — для сервиса интеграций](#6-internal--для-сервиса-интеграций)
+7. [Сервис интеграций :4100](#7-сервис-интеграций-4100)
 8. [Коды ошибок](#8-коды-ошибок)
 
 ---
@@ -35,14 +35,16 @@
 | Пароль | `/v1/*` | `/api/*` | `/internal/*` |
 |---|---|---|---|
 | Служебный (`token` из `serve.json`) | да | да | да |
-| Пароль шлюза из `llmhub tokens add` | да | 403 `forbidden` | 403 `forbidden` (блок 2) |
+| Пароль шлюза из `llmhub tokens add` | да | 403 `forbidden` | 403 `forbidden` |
 | Нет или неверный | 401 `invalid_api_key` | 401 | 401 |
 
 Запросы со служебным паролем пишутся в журнал с программой `llmhub`; с паролем шлюза — с его именем.
 
 ### Формат
 - Тело и ответ — JSON, `Content-Type: application/json`.
-- Тело `/api/*` и `/internal/*` — не больше 64 КБ (413 `request_too_large`); исключения указаны у маршрутов. Неизвестное поле в теле `/api/*` — ошибка 400 `invalid_json`: опечатка в имени поля не проходит молча.
+- Тело `/api/*` и `/internal/*` — не больше 64 КБ (413 `request_too_large`); исключения (до 32 МБ) указаны у маршрутов. Неизвестное поле в теле `/api/*` и `/internal/*` — ошибка 400 `invalid_json`: опечатка в имени поля не проходит молча.
+- Неверное значение поля тела или параметра запроса в `/api/*` и `/internal/*` — 400 `invalid_parameter`, в `param` — имя поля. У параметров страниц и периода (`limit`, `before`, `since`, `by`) `param` нет.
+- `{id}` в пути, который не число, — та же 404, что и несуществующий id (`conversation_not_found` и т. п.).
 - Маршрут с телом без полей всё равно ждёт JSON: пустое тело — 400 `invalid_json`, слать `{}`.
 - Списки — `{"data": [...]}`; пустой список — `[]`, не `null`.
 - Время — RFC 3339 в UTC, может быть с долями секунды: `"2026-12-04T10:15:30.123Z"`.
@@ -66,7 +68,7 @@
 
 ## 2. Шлюз `/v1`
 
-Формат OpenAI Chat Completions (ADR 2). Сюда ходят сторонние программы и, в блоке 2, агентный цикл самого ядра. Подробности перевода в форматы провайдеров — ADR 3 и 12.
+Формат OpenAI Chat Completions (ADR 2). Сюда ходят сторонние программы; агентный цикл ядра (раздел 5) идёт через тот же маршрутизатор и адаптеры, но не через HTTP. Подробности перевода в форматы провайдеров — ADR 3 и 12.
 
 ### `POST /v1/chat/completions`
 - `model` — `<провайдер>/<модель>`, деление по первой `/`: `openai/gpt-4o`, `groq/meta-llama/llama-4-scout`, `ollama/llama3.2`.
@@ -99,7 +101,7 @@
 
 ---
 
-## 3. `/api` — реализовано
+## 3. `/api` — провайдеры, пароли, модели, журнал
 
 Для CLI и GUI. Только служебный пароль.
 
@@ -114,7 +116,7 @@
 ```
 `request_log.dropped` — записи журнала, потерянные с запуска `serve` (очередь в БД переполнилась или БД отказала).
 
-**Блок 2** добавит поле `"integrations": {"configured": true, "running": true}` — задана ли команда сервиса интеграций и отвечает ли он на `/health`.
+Состояния сервиса интеграций здесь нет: GUI узнаёт его по ответам маршрутов раздела 4 (503 `integrations_unavailable`).
 
 ### `GET /api/providers`
 Ключ не отдаётся никогда — только его состояние.
@@ -241,49 +243,52 @@
 
 ---
 
-## 4. `/api` — MCP и локальные модели (блок 2)
+## 4. `/api` — MCP и локальные модели
 
-GUI ходит только в ядро; к сервису интеграций обращается ядро (ADR 13). Если сервису нужно что-то сделать, а он не запущен или не отвечает, — 503 `integrations_unavailable`; если он ответил ошибкой — 502 `integrations_error` с его текстом в `message`.
+GUI ходит только в ядро; к сервису интеграций обращается ядро (ADR 13). Ошибки вызовов сервиса одинаковы во всех маршрутах раздела:
+- сервис не запущен или не отвечает (в том числе `integrations.command` не задана) — 503 `integrations_unavailable`;
+- не ответил вовремя (раздел 7) — 504 `integrations_timeout`;
+- ответил ошибкой в формате OpenAI — она уходит клиенту как есть, с его статусом и `code`;
+- ответил ошибкой в другом виде или сломанным JSON — 502 `integrations_error`, начало его ответа в `message`.
 
-Ядро — источник правды о настройках MCP: серверы, команды, env, разрешения. Значения env (токены) лежат в Keychain, запись `mcp:<server>`, и через API не отдаются — только их имена.
+Ядро — источник правды о настройках MCP: серверы, команды, env, разрешения. Значения env (токены) лежат в Keychain, запись `mcp:<server>`, и через API не отдаются никогда.
 
 ### Каталог MCP
 
-#### `GET /api/mcp/catalog?query=&recommended=&limit=`
-Каталог из БД ядра (его присылает сервис интеграций).
-- `query` — подстрока в `registry_name` или `description`, без учёта регистра.
-- `recommended=true` — только рекомендованные.
-- `limit` — 1…500, по умолчанию 100. Сначала рекомендованные, затем по имени.
+#### `GET /api/mcp/catalog?query=&recommended=`
+Каталог из БД ядра (его присылает сервис интеграций), весь, без страниц.
+- `query` — подстрока в `registry_name` или `description`, без учёта регистра (`%` и `_` — обычные символы).
+- `recommended=true` — только рекомендованные; значение не `true`/`false` (и `1`/`0`) — 400 `invalid_parameter`.
+- Сначала рекомендованные, затем по `registry_name`.
 
 ```json
 {"data": [{
   "registry_name": "io.github.modelcontextprotocol/server-filesystem", "version": "1.2.0",
-  "description": "Read and write local files", "package_type": "npm",
-  "env_keys": ["ALLOWED_DIRS"], "is_recommended": true, "fetched_at": "2026-12-04T08:00:00Z"
+  "description": "Read and write local files", "package_type": "npm", "is_recommended": true
 }]}
 ```
-`package_type`: `npm` | `pypi` | `remote`. `env_keys` — какие переменные окружения ждёт сервер (из `run_config`).
+`package_type`: `npm` | `pypi` | `remote` | `""` (неизвестно). Пустые `version` и `description` — `""`, не `null`.
 
 #### `POST /api/mcp/catalog/refresh`
-Тело `{}`. Ядро просит сервис скачать реестр заново; ответ 202 сразу. Готово, когда у записей поменялся `fetched_at`.
+Тело не нужно. Ядро просит сервис скачать реестр заново; ответ 202 без тела, как только сервис принял просьбу. Новый каталог появится в `GET /api/mcp/catalog`, когда сервис пришлёт его в `PUT /internal/mcp/catalog`.
 
 ### Серверы MCP
 
-Имя сервера — `^[a-z0-9][a-z0-9-]{0,31}$`: без `_`, чтобы имя инструмента для модели `<server>__<tool>` однозначно делилось обратно.
+Имя сервера — `^[A-Za-z0-9][A-Za-z0-9-]{0,31}$`: латиница, цифры и `-`, без `_`, чтобы имя инструмента для модели `<server>__<tool>` однозначно делилось обратно.
 
 Объект сервера:
 ```json
 {
   "name": "github", "catalog_entry": "io.github.github/github-mcp-server",
   "transport": "stdio", "command_or_url": "npx -y @github/mcp-server",
-  "env_keys": ["GITHUB_TOKEN"], "enabled": true,
-  "status": "running", "last_error": null, "tools": 12
+  "enabled": true, "status": "running", "last_error": null, "tools": 12
 }
 ```
 - `catalog_entry` — `registry_name` из каталога или `null`, если добавлен вручную.
-- `transport`: `stdio` | `http`. Для `stdio` `command_or_url` — командная строка, делится на аргументы по правилам shell, но без shell (без `|`, `$VAR`, `~`); для `http` — URL.
-- `status`: `running` | `stopped` | `error`. При запуске `serve` все серверы — `stopped`; сервис поднимает сервер при первом вызове.
-- `tools` — число доступных инструментов.
+- `transport`: `stdio` | `http`. Для `stdio` `command_or_url` — командная строка, её запускает сервис; для `http` — URL `http(s)://…`.
+- `status`: `running` | `stopped` | `error`; `last_error` — текст причины только при `error`, иначе `null`. Статус ставит ядро по ответу на `connect` и сервис через `PATCH /internal/mcp/servers/{name}`.
+- `tools` — число доступных инструментов; сами инструменты — в `GET /api/mcp/servers/{name}/tools`.
+- Имён переменных env в объекте нет.
 
 #### `GET /api/mcp/servers`
 `{"data": [сервер, …]}`, по имени. Скрытые (удалённые, но с историей вызовов) не показываются.
@@ -297,29 +302,32 @@ GUI ходит только в ядро; к сервису интеграций 
 ```json
 {"name": "files", "transport": "stdio", "command_or_url": "npx -y @modelcontextprotocol/server-filesystem /Users/me/docs"}
 ```
-- Либо `catalog_entry`, либо `transport` + `command_or_url`. Из каталога команда берётся из `run_config` записи.
+- Либо `catalog_entry`, либо `transport` + `command_or_url`, не вместе. Из каталога `transport` и `command_or_url` берутся из `run_config` записи (раздел 6).
 - `env` → Keychain (`mcp:<name>`), в БД не пишется.
-- Ядро сохраняет сервер, затем просит сервис подключиться (до 60 с) и сохраняет его инструменты, все с разрешением `ask`.
-- Ответ 201 — объект сервера. Сервер сохраняется, даже если подключиться не вышло: тогда `status: "error"` и причина в `last_error` (в том числе когда сервис интеграций не запущен).
-- Имя скрытого сервера можно занять: строка оживает с новыми настройками, старые инструменты сопоставляются по имени.
+- Ответ 201 — объект сервера со `status: "stopped"` (`tools` — 0 у нового сервера). Подключение идёт в фоне: ядро просит сервис подключиться (`connect`, до 2 минут), сохраняет инструменты (все с разрешением `ask`) и ставит `running`; не вышло — `error` и причина в `last_error` (в том числе «the integrations service is not running»). GUI опрашивает `GET /api/mcp/servers`.
+- Имя скрытого сервера можно занять: строка оживает с новыми настройками, старые инструменты и их разрешения сохраняются и сопоставляются по имени.
 
-Ошибки: 400 `invalid_mcp_server_name`, `invalid_value` (`param` — поле: нет ни `catalog_entry`, ни `transport`, неизвестный `transport`, пустая команда); 404 `mcp_catalog_entry_not_found`; 409 `mcp_server_name_taken`; 503 `secret_store_unavailable`.
+Ошибки: 400 `invalid_parameter` (`param`: `name` — имя не по правилу; `catalog_entry` — заданы и запись, и команда, записи нет в каталоге, в её `run_config` нет `transport` или `command_or_url`; `transport` — не `stdio` и не `http`; `command_or_url` — пустая команда или не `http(s)`-URL; `env` — пустое имя переменной); 409 `mcp_server_name_taken`; 503 `secret_store_unavailable`.
 
 #### `PATCH /api/mcp/servers/{name}`
 ```json
 {"enabled": false, "env": {"GITHUB_TOKEN": "ghp_new…"}}
 ```
-Оба поля необязательны. `env` заменяет весь набор (`{}` — очистить). `enabled: false` — ядро просит сервис остановить сервер, его инструменты не предлагаются модели; `true` — подключиться заново. Новый `env` у работающего сервера — переподключение. Ответ 200 — объект сервера.
+Оба поля необязательны. `env` заменяет весь набор (`{}` — очистить). Ответ 200 — объект сервера; работа с сервисом идёт в фоне:
+- `enabled: false` у включённого — ядро просит сервис остановить сервер и ставит `status: "stopped"`; инструменты выключенного сервера модели не предлагаются.
+- `enabled: true` у выключенного или новый `env` у включённого — переподключение, как при добавлении.
 
-Ошибки: 404 `mcp_server_not_found`; 400 `invalid_value`; 503 `secret_store_unavailable`, `integrations_unavailable`.
+Ошибки: 404 `mcp_server_not_found`; 503 `secret_store_unavailable`.
 
 #### `DELETE /api/mcp/servers/{name}`
-Останавливает сервер, удаляет его `env` из Keychain. Если на его инструменты ссылаются вызовы из чатов — сервер скрывается, иначе удаляется с инструментами. Ответ 204. Ошибка: 404 `mcp_server_not_found`.
+Удаляет `env` из Keychain. Если на инструменты сервера ссылаются вызовы из чатов — сервер скрывается (выключен, `stopped`), иначе удаляется с инструментами. Ответ 204. Затем ядро в фоне просит сервис остановить сервер; если сервис не отвечает, удаление всё равно прошло.
 
-Если сервис интеграций не отвечает, удаление всё равно проходит: сервис сам гасит серверы, о которых ядро больше не спрашивает.
+Ошибки: 404 `mcp_server_not_found`; 503 `secret_store_unavailable`.
 
 #### `POST /api/mcp/servers/{name}/sync`
-Тело `{}`. Переподключиться и обновить список инструментов. Ответ 200 — объект сервера. Ошибки: 404 `mcp_server_not_found`, 502 `integrations_error`, 503 `integrations_unavailable`.
+Тело не нужно. Переподключиться сейчас и обновить список инструментов: ядро ждёт `connect` (до 2 минут). Ответ 200 — объект сервера после подключения. Если не вышло — ошибка сервиса (см. начало раздела), а в сервере `status: "error"` и `last_error`.
+
+Ошибки: 404 `mcp_server_not_found`; 409 `mcp_server_disabled` (сервер выключен); 503 `secret_store_unavailable`; ошибки сервиса.
 
 ### Инструменты
 
@@ -332,19 +340,21 @@ GUI ходит только в ядро; к сервису интеграций 
   "permission": "ask"
 }]}
 ```
-`permission`: `ask` — спрашивать каждый раз; `allow` — вызывать без вопроса; `deny` — не предлагать модели.
+`input_schema` — `null`, если сервер её не дал; `description` — `""`. `permission`: `ask` — спрашивать каждый раз; `allow` — вызывать без вопроса; `deny` — не предлагать модели.
 
 При обновлении списка: у инструмента с тем же именем разрешение сохраняется, новый получает `ask`, пропавший становится недоступным (не удаляется: на него ссылается история).
+
+Ошибка: 404 `mcp_server_not_found`.
 
 #### `PATCH /api/mcp/servers/{name}/tools/{tool}`
 ```json
 {"permission": "allow"}
 ```
-Ответ 200 — объект инструмента. Ошибки: 404 `mcp_server_not_found`, `mcp_tool_not_found`; 400 `invalid_permission`.
+Ответ 200 — объект инструмента. Ошибки: 404 `mcp_server_not_found`, `mcp_tool_not_found`; 400 `invalid_permission` (`param: "permission"`).
 
 ### Локальные модели
 
-Модели с Hugging Face, которые сервис интеграций скачивает в Ollama. Имя в Ollama — `hf.co/<hf_repo>:<quantization>` (без `quantization` — `hf.co/<hf_repo>`), так Ollama сама тянет модели с Hugging Face. Ядро знает имя заранее и сразу заводит модель `ollama/<имя>` в справочнике, недоступной до конца загрузки.
+Модели с Hugging Face, которые сервис интеграций скачивает в Ollama. Имя в Ollama — `hf.co/<hf_repo>:<quantization>`, без `quantization` — `hf.co/<hf_repo>` (Ollama берёт квантизацию репозитория по умолчанию): так Ollama сама тянет модели с Hugging Face. Ядро знает имя заранее и сразу заводит модель `ollama/<имя>` в справочнике, недоступной до конца загрузки.
 
 Объект:
 ```json
@@ -354,37 +364,42 @@ GUI ходит только в ядро; к сервису интеграций 
   "status": "downloading", "progress": 0.42, "size_bytes": 2019373888, "error": null
 }
 ```
-- `status`: `downloading` | `ready` | `error`.
-- `progress` — 0…1 или `null`, если сервис ещё не знает размер.
+- `quantization` — `null`, если не задана.
+- `status`: `downloading` | `ready` | `error`; `error` — текст причины только при `error`.
+- `progress` — 0…1 или `null`, пока сервис его не прислал; `size_bytes` — так же.
 - `model` — id для `/v1/chat/completions` и чатов; пользоваться можно с `status: "ready"`.
 
 #### `GET /api/local-models`
-`{"data": [объект, …]}`, новые сверху. GUI опрашивает его, пока есть `downloading`.
+`{"data": [объект, …]}`, по `hf_repo`, затем по `quantization`. GUI опрашивает его, пока есть `downloading`.
 
 #### `GET /api/local-models/search?query=`
-Поиск на Hugging Face через сервис интеграций (до 10 с).
+Поиск на Hugging Face через сервис интеграций (до 30 с); `query` передаётся как есть, пустой тоже. Ответ сервиса уходит клиенту без изменений:
 ```json
 {"data": [{"hf_repo": "bartowski/Llama-3.2-3B-Instruct-GGUF", "quantizations": ["Q4_K_M", "Q8_0"],
            "size_bytes": 2019373888, "downloads": 120000}]}
 ```
-`size_bytes` — размер самой ходовой квантизации или `null`. Ошибки: 400 `invalid_parameter` (пустой `query`), 502 `integrations_error`, 503 `integrations_unavailable`.
+`size_bytes`, `downloads` — число или `null`. Ошибки: ошибки сервиса.
 
 #### `POST /api/local-models`
 ```json
 {"hf_repo": "bartowski/Llama-3.2-3B-Instruct-GGUF", "quantization": "Q4_K_M"}
 ```
-Ответ 202 — объект со `status: "downloading"`. Прогресс приходит от сервиса в `/internal/local-models/status`.
-- Такая модель уже есть и не в `error` — 200 с ней же, повторной загрузки нет.
-- Есть в `error` — загрузка начинается заново, 202.
+`quantization` необязательно. Ядро сразу заводит модель `ollama/<имя>` (недоступной) и локальную модель со `status: "downloading"`, потом просит сервис скачать её (`POST /local/models/pull`). Прогресс приходит от сервиса в `/internal/local-models/status`.
+- Ответ 202 — объект со `status: "downloading"`.
+- Такая модель (`hf_repo` + `quantization`) уже есть и не в `error` — 200 с ней же, сервис не вызывается.
+- Есть в `error` — загрузка начинается заново (`progress` и `error` сбрасываются), 202.
+- Сервис не принял просьбу — ошибка сервиса (см. начало раздела), а модель остаётся в списке со `status: "error"` и текстом ошибки; следующий POST пробует снова.
 
-Ошибки: 400 `invalid_value` (`param: "hf_repo"`); 503 `integrations_unavailable`.
+Ошибки: 400 `invalid_parameter` (`param: "hf_repo"`: не в форме `org/name`); ошибки сервиса.
 
 #### `DELETE /api/local-models/{id}`
-Ядро просит сервис удалить модель из Ollama, удаляет строку, модель `ollama/…` становится недоступной (не удаляется: на неё ссылаются журнал и чаты). Ответ 204. Ошибки: 404 `local_model_not_found`; 503 `integrations_unavailable`.
+Ядро просит сервис удалить модель из Ollama, затем удаляет строку; модель `ollama/…` становится недоступной (не удаляется: на неё ссылаются журнал и чаты). Если сервис ответил 404 (в формате OpenAI) — модели в Ollama уже нет, строка удаляется всё равно. Ответ 204.
+
+Ошибки: 404 `local_model_not_found`; ошибки сервиса (строка тогда остаётся).
 
 ---
 
-## 5. `/api` — чаты, навыки, агентный цикл (блок 2)
+## 5. `/api` — чаты, навыки, агентный цикл
 
 Чаты GUI и `llmhub chat` хранятся в БД ядра, текст в том числе (CLAUDE.md: в журнал текст не попадает, в историю чатов — да). Агентный цикл — только здесь; `/v1` остаётся чистым шлюзом, сторонние программы работают с инструментами сами.
 
@@ -397,12 +412,13 @@ GUI ходит только в ядро; к сервису интеграций 
   "source": "gui", "created_at": "2026-12-04T09:00:00Z", "updated_at": "2026-12-04T09:20:00Z"
 }
 ```
-- `title` — `null`, пока не задан; GUI тогда показывает начало первого сообщения.
+- `title` — `null`, пока не задан (пустая строка тоже сохраняется как `null`); GUI тогда показывает начало первого сообщения.
+- `skill_id` — `null`, если навыка нет.
 - `source`: `gui` | `cli`. Чаты `llmhub chat` видны в GUI.
-- `updated_at` — время последнего сообщения.
+- `updated_at` — время последнего сообщения или `PATCH`.
 
-#### `GET /api/conversations?limit=50&before=<updated_at>`
-Чаты, недавние сверху (по `updated_at`). `limit` — 1…200, по умолчанию 50. `before` — для следующей страницы: `updated_at` последнего чата текущей. Ошибка: 400 `invalid_parameter`.
+#### `GET /api/conversations?limit=50&before=<id>`
+Чаты, недавние сверху: по `updated_at`, при равенстве — по `id`, оба по убыванию. `limit` — 1…200, по умолчанию 50. `before` — для следующей страницы: `id` последнего чата текущей; чат с таким `id` должен существовать, иначе страница пустая. Ошибка: 400 `invalid_parameter` (без `param`).
 
 #### `POST /api/conversations`
 ```json
@@ -410,7 +426,9 @@ GUI ходит только в ядро; к сервису интеграций 
 ```
 `skill_id`, `title` необязательны; `source` — по умолчанию `gui`. Ответ 201 — объект чата.
 
-Ошибки: 400 `invalid_model`, `invalid_value`; 404 `model_not_found` (модели нет в справочнике или она недоступна), `skill_not_found`.
+Ядро проверяет только форму `model` и провайдера. Модели, которой нет в справочнике, оно заводит строку (недоступной); есть ли она у провайдера, выяснится на первом сообщении.
+
+Ошибки: 400 `invalid_model` (не `<провайдер>/<модель>`), `invalid_parameter` (`param: "source"`); 404 `model_not_found` (нет такого провайдера), `skill_not_found`.
 
 #### `GET /api/conversations/{id}`
 Объект чата и все сообщения по порядку:
@@ -422,11 +440,9 @@ GUI ходит только в ядро; к сервису интеграций 
     {"id": 101, "role": "user", "message": {"role": "user", "content": "Открой issue про падение тестов"},
      "created_at": "…"},
     {"id": 102, "role": "assistant",
-     "message": {"role": "assistant", "content": null, "reasoning": "…", "reasoning_details": [ … ],
+     "message": {"role": "assistant", "content": null, "reasoning_details": [ … ],
                  "tool_calls": [{"id": "call_1", "type": "function",
                                  "function": {"name": "github__create_issue", "arguments": "{\"title\":\"…\"}"}}]},
-     "mcp_calls": [{"id": 55, "tool_call_id": "call_1", "server": "github", "tool": "create_issue",
-                    "arguments": {"title": "…"}, "decision": "once", "status": "ok"}],
      "created_at": "…"},
     {"id": 103, "role": "tool",
      "message": {"role": "tool", "tool_call_id": "call_1", "content": "Issue #12 created"}, "created_at": "…"},
@@ -436,7 +452,8 @@ GUI ходит только в ядро; к сервису интеграций 
 }
 ```
 - `message` — сообщение OpenAI целиком, со всеми полями провайдера (`reasoning_details`, `provider_content`, подписи). `role` снаружи дублирует `message.role`.
-- `mcp_calls` — только у сообщений ассистента с вызовами инструментов: журнал вызовов для GUI. `decision`: `once` | `always` | `deny` | `auto` (разрешение `allow`) | `null` (ещё не решено). `status` — как в событии `tool_result`, плюс `pending` (ждёт решения) и `running`.
+- `message.content` у `role: "tool"` — текст, который получила модель (текстовые части результата через перевод строки, остальные — JSON).
+- Журнала вызовов MCP (`server`, `tool`, решение, статус) в ответе нет: его видно только в событиях потока. Имя инструмента в `tool_calls` — то, что видит модель (`<server>__<tool>`).
 - Навык в сообщениях не хранится: его текст подставляется системным сообщением при каждом запросе к модели.
 
 Ошибка: 404 `conversation_not_found`.
@@ -445,10 +462,10 @@ GUI ходит только в ядро; к сервису интеграций 
 ```json
 {"title": "Новое имя", "model": "openai/gpt-4o", "skill_id": null}
 ```
-Все поля необязательны; `skill_id: null` — убрать навык. Ответ 200 — объект чата. Ошибки: 404 `conversation_not_found`, `model_not_found`, `skill_not_found`; 400 `invalid_model`, `invalid_value`.
+Все поля необязательны; `title: ""` — убрать имя; `skill_id: null` — убрать навык. Ответ 200 — объект чата. Ошибки: 404 `conversation_not_found`, `model_not_found`, `skill_not_found`; 400 `invalid_model`, `invalid_parameter` (`param: "skill_id"`).
 
 #### `DELETE /api/conversations/{id}`
-Удаляет чат насовсем, с сообщениями и вызовами; у записей журнала `conversation_id` обнуляется. Ответ 204. Ошибки: 404 `conversation_not_found`; 409 `conversation_busy` (в чате идёт ход).
+Удаляет чат насовсем, с сообщениями и вызовами; у записей журнала `conversation_id` обнуляется. Ответ 204. Ошибка: 404 `conversation_not_found`.
 
 ### Навыки
 
@@ -456,13 +473,14 @@ GUI ходит только в ядро; к сервису интеграций 
 ```json
 {"id": 3, "name": "reviewer", "description": "Строгий ревьюер Go", "prompt": "You are…", "updated_at": "…"}
 ```
+`description` — `""`, если не задано.
 
 - `GET /api/skills` → `{"data": [навык, …]}`, по имени.
-- `POST /api/skills` `{name, description?, prompt}` → 201, навык. `name` — 1…64 символа, `prompt` непустой.
+- `POST /api/skills` `{name, description?, prompt}` → 201, навык. `name` и `prompt` обязательны; пробелы по краям обрезаются, после этого они не должны быть пустыми.
 - `PATCH /api/skills/{id}` `{name?, description?, prompt?}` → 200, навык.
 - `DELETE /api/skills/{id}` → 204; у чатов с этим навыком `skill_id` становится `null`.
 
-Ошибки: 400 `invalid_value`; 404 `skill_not_found`; 409 `skill_name_taken`.
+Ошибки: 400 `invalid_parameter` (`param`: `name` или `prompt`); 404 `skill_not_found`; 409 `skill_name_taken`.
 
 ### Сообщение и агентный цикл
 
@@ -470,16 +488,16 @@ GUI ходит только в ядро; к сервису интеграций 
 ```json
 {"content": "Открой issue про падение тестов"}
 ```
-`content` — строка или массив частей OpenAI (`[{"type": "text", …}, {"type": "image_url", …}]`). Тело — до 32 МБ, как у `/v1`.
+`content` — непустая строка или непустой массив частей OpenAI (`[{"type": "text", …}, {"type": "image_url", …}]`). Тело — до 32 МБ, как у `/v1`.
 
 Ядро сохраняет сообщение пользователя и запускает цикл:
 1. Запрос к модели чата через тот же маршрутизатор, что `/v1` (в журнал — с `conversation_id`, программа `llmhub`). В запросе — системное сообщение навыка, вся история, инструменты включённых серверов с разрешением `ask` или `allow`. Если модель не умеет вызывать инструменты (`tool_call` в справочнике `false` или `null`), инструментов в запросе нет.
 2. Ответ модели сохраняется. Если в нём вызовы инструментов — каждый идёт в сервис интеграций (`allow` — сразу, `ask` — после решения пользователя), результат сохраняется сообщением `role: "tool"`, и цикл возвращается к шагу 1.
 3. Ход кончается, когда модель отвечает без вызовов, на ошибке или на лимите: **20 вызовов инструментов на одно сообщение пользователя**.
 
-Имя инструмента для модели — `<server>__<tool>`; символы вне `[A-Za-z0-9_-]` заменяются на `_`, имя обрезается до 64 символов (ограничение OpenAI). Соответствие обратно ядро держит у себя; в событиях и в `mcp_calls` — настоящие `server` и `tool`.
+Имя инструмента для модели — `<server>__<tool>`; символы вне `[A-Za-z0-9_-]` заменяются на `_`, имя обрезается до 64 символов (ограничение OpenAI); если после обрезки имена совпали, предлагается только первый (по серверу и имени). Соответствие обратно ядро держит у себя; в событиях — настоящие `server` и `tool`. Если модель вызвала инструмент, которого нет, событий нет: модель получает ответ `Unknown tool "…".`
 
-Ошибки до начала потока — обычный JSON со статусом: 404 `conversation_not_found`, `model_not_found`; 409 `conversation_busy` (в этом чате уже идёт ход); 400 `invalid_json`, `invalid_value`; 413 `request_too_large`; `provider_key_missing` и т. п. — как у `/v1`.
+Ошибки до начала потока — обычный JSON со статусом: 404 `conversation_not_found`; 409 `conversation_busy` (в этом чате уже идёт ход); 400 `invalid_json`, `invalid_parameter` (`param: "content"`); 413 `request_too_large`. Всё остальное, включая ошибки модели и провайдера (`model_not_found`, `provider_key_missing`, …), приходит уже в потоке событием `error`.
 
 Дальше ответ 200, `Content-Type: text/event-stream`. Каждое событие — одна строка `data: <JSON>` с полем `type`. Пока ничего не происходит (модель думает, ждём решения), каждые 15 с идёт комментарий `: keep-alive`. Строки `[DONE]` нет — конец хода обозначает событие `done`.
 
@@ -487,31 +505,32 @@ GUI ходит только в ядро; к сервису интеграций 
 
 | `type` | Поля | Когда |
 |---|---|---|
-| `message.start` | `message_id` | начинается ответ модели (их в ходе может быть несколько) |
+| `message.start` | `message_id` | провайдер начал отвечать (ответов модели в ходе может быть несколько) |
 | `delta` | `content?`, `reasoning?` | кусок текста или размышлений |
 | `message.end` | `message_id`, `finish_reason`, `usage` | ответ модели сохранён |
-| `tool_call` | `id`, `tool_call_id`, `server`, `tool`, `arguments` | модель вызвала инструмент |
-| `approval_required` | `id`, `tool_call_id`, `server`, `tool`, `arguments` | нужен ответ пользователя |
-| `tool_result` | `id`, `tool_call_id`, `status`, `content` | инструмент ответил (или нет) |
+| `tool_call` | `tool_call_id`, `server`, `tool`, `arguments` | модель вызвала инструмент |
+| `approval_required` | `tool_call_id`, `server`, `tool`, `arguments` | нужен ответ пользователя |
+| `tool_result` | `tool_call_id`, `status`, `content` | инструмент ответил (или нет) |
 | `error` | `error` | ход прерван ошибкой |
 | `done` | — | ход закончен, поток закрывается |
 
-- `id` — номер вызова в ядре: его передают в `POST /api/tool-calls/{id}/decision`. `tool_call_id` — id вызова от модели (`call_…`), связывает с `message.tool_calls`.
-- `arguments` — разобранный JSON-объект; если модель прислала невалидный JSON — строка как есть, а вызов получает `tool_result` со `status: "error"`.
-- `finish_reason`: `stop` | `length` | `tool_calls` | `content_filter`. `usage` — в формате OpenAI или `null`.
-- `status` в `tool_result`: `ok` | `error` (сервер ответил ошибкой или `is_error`) | `denied` (запрет, `deny`, нет ответа за 5 минут) | `timeout` (сервис не ответил за 2 минуты).
-- `content` в `tool_result` — массив content из MCP как есть (`[{"type": "text", "text": "…"}]`) или `[]`. Модели уходит текст: текстовые части через перевод строки, остальные — JSON.
+- `tool_call_id` — номер вызова в ядре (число): его передают в `POST /api/tool-calls/{id}/decision`. Это не id вызова от модели (`call_…` в `message.tool_calls`): тот в события не попадает.
+- `arguments` — JSON-объект, который прислала модель (пустые аргументы — `{}`); если модель прислала невалидный JSON — строка как есть, а вызов получает `tool_result` со `status: "error"`.
+- `finish_reason` — как прислал провайдер (`stop`, `length`, `tool_calls`, …) или `null`; `usage` — в формате OpenAI или `null`. Оба поля есть всегда.
+- `status` в `tool_result`: `ok` | `error` (сервер ответил `is_error`, вызов не удался, сервис недоступен или не ответил за 2 минуты, невалидные аргументы) | `denied` (разрешение `deny`, отказ пользователя, клиент ушёл, пока ждали решения) | `timeout` (пользователь не ответил за 5 минут).
+- `content` в `tool_result` — массив content из MCP как есть (`[{"type": "text", "text": "…"}]`, может быть `[]`); если вызова не было (`denied`, `timeout`, ошибка до вызова) — один текстовый элемент с причиной.
 - `error` — `{message, type, code}` как в разделе 1. После `error` всегда идёт `done`.
+- `message.start` уходит, только когда провайдер ответил; ошибка до этого — `error` без `message.start`. Ошибка посреди ответа — `error` без `message.end`.
 
 Пример хода с вызовом, который ждёт разрешения:
 ```
 data: {"type":"message.start","message_id":102}
 data: {"type":"delta","reasoning":"Нужно создать issue…"}
 data: {"type":"message.end","message_id":102,"finish_reason":"tool_calls","usage":{"prompt_tokens":900,"completion_tokens":60,"total_tokens":960}}
-data: {"type":"tool_call","id":55,"tool_call_id":"call_1","server":"github","tool":"create_issue","arguments":{"title":"Tests fail"}}
-data: {"type":"approval_required","id":55,"tool_call_id":"call_1","server":"github","tool":"create_issue","arguments":{"title":"Tests fail"}}
+data: {"type":"tool_call","tool_call_id":55,"server":"github","tool":"create_issue","arguments":{"title":"Tests fail"}}
+data: {"type":"approval_required","tool_call_id":55,"server":"github","tool":"create_issue","arguments":{"title":"Tests fail"}}
 : keep-alive
-data: {"type":"tool_result","id":55,"tool_call_id":"call_1","status":"ok","content":[{"type":"text","text":"Issue #12 created"}]}
+data: {"type":"tool_result","tool_call_id":55,"status":"ok","content":[{"type":"text","text":"Issue #12 created"}]}
 data: {"type":"message.start","message_id":104}
 data: {"type":"delta","content":"Готово: "}
 data: {"type":"delta","content":"issue #12."}
@@ -521,32 +540,34 @@ data: {"type":"done"}
 
 Пример ошибки посреди хода:
 ```
-data: {"type":"error","error":{"message":"20 tool calls in one turn: stopped","type":"invalid_request_error","code":"tool_limit_reached"}}
+data: {"type":"error","error":{"message":"the model made 20 tool calls for one message, the most allowed","type":"invalid_request_error","code":"tool_limit_reached"}}
 data: {"type":"done"}
 ```
 
-Коды в событии `error`: `tool_limit_reached`, ошибки провайдера (`provider_*`, `rate_limit_exceeded`, …), `gateway_shutting_down`, `internal_error`.
+Коды в событии `error`: `tool_limit_reached`, ошибки маршрутизатора и провайдера как у `/v1` (`model_not_found`, `provider_key_missing`, `provider_*`, `rate_limit_exceeded`, …), `gateway_shutting_down`, `internal_error`.
 
-**Клиент закрыл поток** — ход останавливается: запрос к модели отменяется, вызов, который ждёт решения, получает отказ. Уже сохранённое остаётся; ответ модели, оборванный на середине, сохраняется только своим текстом, без недописанных вызовов инструментов, — иначе история сломается на следующем запросе.
+На лимите вызовы сверх него не выполняются и событий не получают; модель получает на них текстовый ответ, чтобы история осталась целой.
+
+**Клиент закрыл поток** — ход останавливается: запрос к модели отменяется, вызов, который ждёт решения, получает отказ (`denied`). Уже сохранённое остаётся; ответ модели, оборванный на середине, сохраняется только своим текстом, без недописанных вызовов инструментов, — иначе история сломается на следующем запросе.
 
 #### `POST /api/tool-calls/{id}/decision`
 ```json
 {"decision": "once"}
 ```
-`decision`: `once` — разрешить этот вызов; `always` — разрешить и поставить инструменту `allow`; `deny` — отказать. Ответ 204, цикл продолжается в открытом потоке.
+`{id}` — `tool_call_id` из события. `decision`: `once` — разрешить этот вызов; `always` — разрешить и поставить инструменту `allow`; `deny` — отказать. Ответ 204, цикл продолжается в открытом потоке.
 
-Ждёт до 5 минут с события `approval_required`; потом вызов получает отказ сам.
+Ждёт до 5 минут с события `approval_required`; потом вызов получает `timeout` сам.
 
-Ошибки: 404 `tool_call_not_found`; 409 `tool_call_not_pending` (уже решён или не ждёт решения); 400 `invalid_value` (`param: "decision"`).
+Ошибки: 404 `tool_call_not_found`; 409 `tool_call_not_pending` (уже решён или не ждёт решения); 400 `invalid_parameter` (`param: "decision"`).
 
 ---
 
-## 6. `/internal` — для сервиса интеграций (блок 2)
+## 6. `/internal` — для сервиса интеграций
 
-Сервис интеграций не открывает SQLite (ADR 9) и не хранит настроек: всё, что он узнал сам, пишет сюда. Только служебный пароль. Тело — до 32 МБ (каталог MCP большой). Ответ на успех — 204 без тела.
+Сервис интеграций не открывает SQLite (ADR 9) и не хранит настроек: всё, что он узнал сам, пишет сюда. Только служебный пароль; пароль шлюза — 403 `forbidden`. Ответ на успех — 204 без тела. Ошибки полей — 400 `invalid_parameter` с `param`; неизвестное поле — 400 `invalid_json`.
 
 #### `PUT /internal/mcp/catalog`
-Заменяет каталог целиком.
+Заменяет каталог целиком. Тело — до 32 МБ.
 ```json
 {"entries": [{
   "registry_name": "io.github.github/github-mcp-server", "version": "0.5.0",
@@ -554,21 +575,23 @@ data: {"type":"done"}
   "run_config": {"transport": "stdio", "command_or_url": "npx -y @github/mcp-server", "env_keys": ["GITHUB_TOKEN"]}
 }]}
 ```
-`run_config` готовит сервис: ядро берёт из него `transport` и `command_or_url` для нового сервера, не разбираясь в npm и pypi. Записи, на которые ссылаются серверы, ядро не удаляет, даже если их нет в новом каталоге.
+- `registry_name` обязательно; `package_type` — `npm` | `pypi` | `remote` или пусто.
+- `run_config` — любой JSON, его готовит сервис и ядро хранит как есть. Ядро читает из него только `transport` и `command_or_url` — для нового сервера из каталога, не разбираясь в npm и pypi; без них сервер из этой записи не добавить. Остальное (например `env_keys`) ядро не читает и через `/api` не отдаёт.
+- Записи, на которые ссылаются серверы, ядро не удаляет, даже если их нет в новом каталоге.
 
 #### `PUT /internal/mcp/servers/{name}/tools`
-Список инструментов сервера изменился сам (MCP-уведомление `tools/list_changed`). При подключении этот вызов не нужен: список приходит в ответе на `connect`.
+Список инструментов сервера изменился сам (MCP-уведомление `tools/list_changed`). При подключении этот вызов не нужен: список приходит в ответе на `connect`. Тело — до 32 МБ.
 ```json
 {"tools": [{"name": "create_issue", "description": "Create a GitHub issue", "input_schema": {"type": "object"}}]}
 ```
-Разрешения ядро сохраняет по имени (раздел 4). Ошибка: 404 `mcp_server_not_found`.
+`name` обязательно. Разрешения ядро сохраняет по имени (раздел 4). Ошибка: 404 `mcp_server_not_found` (нет или скрыт).
 
 #### `PATCH /internal/mcp/servers/{name}`
 Сервер запустился, остановился или упал.
 ```json
 {"status": "error", "last_error": "npx: command not found"}
 ```
-`status`: `running` | `stopped` | `error`; `last_error` — только с `error`, без секретов. Ошибки: 404 `mcp_server_not_found`; 400 `invalid_value`.
+`status`: `running` | `stopped` | `error`; `last_error` сохраняется только с `error`, без секретов. Ошибки: 404 `mcp_server_not_found`; 400 `invalid_parameter`.
 
 #### `POST /internal/local-models/status`
 Прогресс загрузки. Слать не чаще раза в секунду и обязательно — последний статус (`ready` или `error`).
@@ -577,96 +600,101 @@ data: {"type":"done"}
  "ollama_name": "hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M",
  "status": "downloading", "progress": 0.42, "size_bytes": 2019373888, "error": null}
 ```
-- Upsert по `(hf_repo, quantization)`; `ollama_name` должен совпадать с правилом из раздела 4.
-- На `ready` ядро делает модель `ollama/<ollama_name>` доступной и спрашивает у Ollama её свойства (контекст, инструменты).
+- `hf_repo`, `ollama_name`, `status` обязательны; `progress` — 0…1; `quantization`, `progress`, `size_bytes`, `error` необязательны.
+- Upsert по `(hf_repo, quantization)`: строку заводит `POST /api/local-models`, но отчёт о модели, которой нет, тоже её заведёт. `ollama_name` — тот, что пришёл в `POST /local/models/pull`.
+- Отчёт без `progress` или `size_bytes` оставляет прежние значения. `error` сохраняется только со `status: "error"`.
+- На `ready` ядро делает модель `ollama/<ollama_name>` доступной и в фоне обновляет список моделей локальных провайдеров (как `models/sync`).
 
-Ошибка: 400 `invalid_value`.
+Ошибка: 400 `invalid_parameter` (`hf_repo`, `ollama_name`, `status`, `progress`).
 
 ---
 
-## 7. Сервис интеграций :4100 (блок 2)
+## 7. Сервис интеграций :4100
 
 Пишет Артём; вызывает ядро. Python-сервис, слушает только `127.0.0.1:4100`.
 
 ### Запуск
-- Ядро запускает сервис дочерним процессом при `llmhub serve`, командой из настройки `integrations.command`; не задана — не запускает, и маршруты из разделов 4 и 7 отвечают 503 `integrations_unavailable`.
-- В окружение сервиса ядро передаёт `LLMHUB_DATA_DIR` — папку данных, где лежит `serve.json`.
-- Готовность ядро проверяет через `GET /health`. Упал — перезапуск с паузой 1, 2, 4… до 30 с. При остановке `serve` сервис получает SIGTERM и через 5 с SIGKILL; вместе с ним должны остановиться и его MCP-серверы.
+- Ядро запускает сервис дочерним процессом при `llmhub serve`: `/bin/sh -c "<integrations.command>"` (настройка в БД ядра), в своей группе процессов. Не задана — не запускает, и маршруты раздела 4, которым нужен сервис, отвечают 503 `integrations_unavailable`.
+- Окружение — как у `serve`, плюс `LLMHUB_URL` (адрес ядра, `http://127.0.0.1:4000`) и `LLMHUB_TOKEN` (служебный пароль этого запуска `serve`).
+- stdout и stderr сервиса построчно пишутся в лог `serve`.
+- Сервис завершился — перезапуск через 2 с. Если он проработал меньше 30 с, пауза удваивается (2, 4, 8… до 1 минуты); после долгой работы — снова 2 с.
+- При остановке `serve` группа процессов сервиса получает SIGTERM, через 5 с — SIGKILL; вместе с сервисом должны остановиться и его MCP-серверы.
+- Готовность ядро не проверяет: о сервисе оно узнаёт по ответам на свои вызовы.
 
 ### Авторизация
-В обе стороны — служебный пароль из `serve.json`, `Authorization: Bearer <token>`. Сервис проверяет его на каждом запросе к себе (кроме `/health`), а на 401 от ядра перечитывает `serve.json`. Неверный пароль — 401 `invalid_api_key`.
+В обе стороны — служебный пароль, `Authorization: Bearer <token>`: ядро шлёт его на каждом запросе к сервису (и на `/health`), сервис шлёт его в `/internal/*`. Сервис проверяет пароль на каждом запросе к себе; неверный — 401 `invalid_api_key`. Пароль новый при каждом запуске `serve`, но и сервис перезапускается вместе с `serve`, так что `LLMHUB_TOKEN` всегда актуален.
 
 ### Формат
-JSON; ошибки — в формате OpenAI из раздела 1. Текст `message` ядро передаёт GUI в `integrations_error`, поэтому в нём не должно быть значений env.
+JSON. Ошибки — в формате OpenAI из раздела 1: ядро отдаёт их GUI как есть (статус и `code`), поэтому в `message` не должно быть значений env. Ошибка в другом виде становится 502 `integrations_error`. Ответ — не больше 32 МБ.
 
 ### Таймауты на стороне ядра
 | Вызов | Таймаут |
 |---|---|
-| `/health`, `/mcp/servers/{name}/stop`, `/local/models/*`, `/mcp/catalog/refresh` | 10 с |
-| `/local/search` | 10 с |
-| `/mcp/servers/{name}/connect` | 60 с (первый `npx` скачивает пакет) |
+| `/mcp/servers/{name}/connect` | 2 мин (первый `npx` скачивает пакет) |
 | `/mcp/tools/call` | 2 мин |
+| остальные | 30 с |
 
-Длинные работы (реестр MCP, загрузка модели) сервис отвечает сразу 202 и доделывает сам, сообщая результат в `/internal/*`.
+Не ответил вовремя — ядро отвечает GUI 504 `integrations_timeout` (вызов инструмента — `tool_result` со `status: "error"`).
+
+Длинные работы (реестр MCP, загрузка модели) сервис отвечает сразу 202 и доделывает сам, сообщая результат в `/internal/*`. Ядро принимает любой ответ 2xx.
 
 ### Маршруты
 
 #### `GET /health`
-200 `{"status": "ok"}`. Без авторизации.
+200 `{"status": "ok"}`. Ядро его пока не вызывает.
 
 #### `POST /mcp/catalog/refresh`
-Тело `{}`. 202 сразу; сервис скачивает реестр MCP и шлёт `PUT /internal/mcp/catalog`.
+Без тела. 202 сразу; сервис скачивает реестр MCP и шлёт `PUT /internal/mcp/catalog`.
 
 #### `POST /mcp/servers/{name}/connect`
 Запустить (или перезапустить) сервер и получить его инструменты.
 ```json
 {"transport": "stdio", "command_or_url": "npx -y @github/mcp-server", "env": {"GITHUB_TOKEN": "ghp_…"}}
 ```
-Ответ 200:
+`env` — всегда объект (`{}`, если пусто). Ответ 200:
 ```json
 {"tools": [{"name": "create_issue", "description": "Create a GitHub issue", "input_schema": {"type": "object"}}]}
 ```
 Не вышло — ошибка (например, 502 с текстом причины). Статус `running`/`error` ядро ставит само по ответу; `PATCH /internal/mcp/servers/{name}` — для того, что случилось потом.
 
 #### `POST /mcp/servers/{name}/stop`
-Тело `{}`. 204; сервера нет — тоже 204.
+Без тела. 204; сервера нет — тоже 204.
 
 #### `POST /mcp/tools/call`
-Вызов инструмента. Ядро передаёт всё нужное для запуска: если сервер не запущен, сервис запускает его сам.
+Вызов инструмента. Ядро передаёт всё нужное для запуска: если сервер не запущен, сервис запускает его сам. Инструменты выключенных серверов ядро не вызывает.
 ```json
 {"server": "github", "tool": "create_issue", "arguments": {"title": "Tests fail"},
  "transport": "stdio", "command_or_url": "npx -y @github/mcp-server", "env": {"GITHUB_TOKEN": "ghp_…"}}
 ```
-Ответ 200 — результат MCP как есть:
+`arguments` и `env` — всегда объекты. Ответ 200 — результат MCP как есть:
 ```json
 {"content": [{"type": "text", "text": "Issue #12 created"}], "is_error": false}
 ```
-Ошибка инструмента — это 200 с `is_error: true`. Ошибка ответа (4xx/5xx) — только если вызов не состоялся: сервер не запустился, нет такого инструмента.
+Ошибка инструмента — это 200 с `is_error: true`. Ошибка ответа (4xx/5xx) — только если вызов не состоялся: сервер не запустился, нет такого инструмента. Нет `content` — ядро считает его `[]`.
 
 #### `GET /local/search?query=`
-Поиск GGUF-моделей на Hugging Face.
+Поиск GGUF-моделей на Hugging Face. Ответ ядро отдаёт GUI как есть.
 ```json
 {"data": [{"hf_repo": "bartowski/Llama-3.2-3B-Instruct-GGUF", "quantizations": ["Q4_K_M", "Q8_0"],
            "size_bytes": 2019373888, "downloads": 120000}]}
 ```
+`size_bytes` — размер самой ходовой квантизации или `null`.
 
 #### `POST /local/models/pull`
 ```json
 {"hf_repo": "bartowski/Llama-3.2-3B-Instruct-GGUF", "quantization": "Q4_K_M",
  "ollama_name": "hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M"}
 ```
-202 сразу; прогресс и итог — в `POST /internal/local-models/status`.
+`quantization` — `""`, если не задана. Скачать под именем `ollama_name` (правило — раздел 4). 202 сразу; прогресс и итог — в `POST /internal/local-models/status` с тем же `ollama_name`.
 
 #### `DELETE /local/models/{ollama_name}`
-Удалить модель из Ollama; `ollama_name` в пути закодирован (`/` → `%2F`). 204; модели нет — тоже 204.
+Удалить модель из Ollama; `ollama_name` в пути — один сегмент, `/` закодирован как `%2F` (`/local/models/hf.co%2Fbartowski%2FLlama-3.2-3B-Instruct-GGUF:Q4_K_M`). 204; модели нет — 204 или 404 в формате OpenAI (другой 404 ядро сочтёт ошибкой).
 
 ---
 
 ## 8. Коды ошибок
 
-GUI держит словарь по этим кодам (ADR 10). Новый код в ядре — новая строка здесь и в словаре.
-
-### Реализованы
+GUI держит словарь по этим кодам (ADR 10). Новый код в ядре — новая строка здесь и в словаре. Кроме этих, через `/api` могут прийти коды провайдеров (`/v1`) и коды сервиса интеграций (раздел 4).
 
 | Код | HTTP | Где | Смысл |
 |---|---|---|---|
@@ -674,24 +702,24 @@ GUI держит словарь по этим кодам (ADR 10). Новый к
 | `forbidden` | 403 | `/api`, `/internal` | пароль шлюза вместо служебного |
 | `unknown_url` | 404 | везде | нет такого пути или метода |
 | `method_not_allowed` | 405 | `/v1` | неверный метод |
-| `invalid_json` | 400 | везде | тело не JSON или в нём неизвестное поле (`/api`) |
+| `invalid_json` | 400 | везде | тело не JSON или в нём неизвестное поле (`/api`, `/internal`) |
 | `request_too_large` | 413 | везде | тело больше предела |
-| `invalid_parameter` | 400 | `/api/log*` | неверный параметр запроса (`since`, `limit`, `before`, `by`) |
-| `internal_error` | 500 | везде | сбой ядра, подробности в логе `serve` |
-| `invalid_model` | 400 | `/v1` | `model` не в форме `<провайдер>/<модель>` |
-| `model_not_found` | 404 | `/v1` | нет провайдера с таким кодом или в `model` нет `/` |
-| `provider_key_missing` | 424 | `/v1` | у провайдера нет ключа |
-| `secret_store_unavailable` | 503 | `/v1`, `/api` | Keychain не отдал или не принял ключ |
+| `invalid_parameter` | 400 | `/api`, `/internal` | неверное поле тела (`param` — его имя) или параметр запроса |
+| `internal_error` | 500 | везде; событие чата | сбой ядра, подробности в логе `serve` |
+| `invalid_model` | 400 | `/v1`, `/api/conversations` | `model` не в форме `<провайдер>/<модель>` |
+| `model_not_found` | 404 | `/v1`, `/api/conversations`; событие чата | нет провайдера с таким кодом или в `model` нет `/` |
+| `provider_key_missing` | 424 | `/v1`; событие чата | у провайдера нет ключа |
+| `secret_store_unavailable` | 503 | `/v1`, `/api` | Keychain не отдал или не принял ключ или env |
 | `unsupported_parameter` | 400 | `/v1` | провайдер не умеет параметр, в `param` — его имя |
 | `invalid_tool_arguments` | 400 | `/v1` | `tool_calls[].function.arguments` в истории — не JSON (Anthropic, Gemini) |
-| `invalid_value` | 400 | `/v1` | неверное значение поля, в `param` — его имя |
-| `provider_auth_failed` | 502 | `/v1` | провайдер отверг ключ (его 401/403) |
-| `provider_timeout` | 504 | `/v1`, `/api` | провайдер не ответил вовремя |
-| `provider_unavailable` | 502 | `/v1`, `/api` | не удалось соединиться с провайдером |
-| `provider_error` | 502 | `/v1` | 5xx провайдера или ошибка в его потоке |
-| `rate_limit_exceeded` | 429 | `/v1` | лимит провайдера (если он не дал свой код); `Retry-After` |
-| *код провайдера* | 4xx | `/v1` | прочие 4xx провайдера идут с его `code` как есть |
-| `gateway_shutting_down` | 503 | `/v1` | `serve` останавливается; в потоке — событие |
+| `invalid_value` | 400 | `/v1` | неверное значение поля (`stop`, часть с картинкой), в `param` — его имя |
+| `provider_auth_failed` | 502 | `/v1`; событие чата | провайдер отверг ключ (его 401/403) |
+| `provider_timeout` | 504 | `/v1`, `/api`; событие чата | провайдер не ответил вовремя |
+| `provider_unavailable` | 502 | `/v1`, `/api`; событие чата | не удалось соединиться с провайдером |
+| `provider_error` | 502 | `/v1`; событие чата | 5xx провайдера или ошибка в его потоке |
+| `rate_limit_exceeded` | 429 | `/v1`; событие чата | лимит провайдера (если он не дал свой код); `Retry-After` |
+| *код провайдера* | 4xx | `/v1`; событие чата | прочие 4xx провайдера идут с его `code` как есть |
+| `gateway_shutting_down` | 503 | `/v1`; событие чата | `serve` останавливается; в потоке — событие |
 | `client_closed` | — | журнал | клиент ушёл посреди ответа; клиенту не отдаётся |
 | `invalid_provider_code` | 400 | `/api/providers` | недопустимый код провайдера |
 | `api_key_required` | 400 | `/api/providers` | пустой ключ |
@@ -704,26 +732,19 @@ GUI держит словарь по этим кодам (ADR 10). Новый к
 | `invalid_token_name` | 400 | `/api/tokens` | недопустимое имя пароля |
 | `token_name_taken` | 409 | `/api/tokens` | пароль с таким именем уже есть |
 | `token_not_found` | 404 | `/api/tokens` | нет пароля с таким именем |
-
-### Блок 2
-
-| Код | HTTP | Где | Смысл |
-|---|---|---|---|
-| `integrations_unavailable` | 503 | MCP, локальные модели | сервис интеграций не настроен или не отвечает |
-| `integrations_error` | 502 | MCP, локальные модели | сервис ответил ошибкой; его текст в `message` |
-| `invalid_mcp_server_name` | 400 | `/api/mcp/servers` | имя сервера не по правилу `^[a-z0-9][a-z0-9-]{0,31}$` |
-| `mcp_catalog_entry_not_found` | 404 | `/api/mcp/servers` | нет такой записи каталога |
-| `mcp_server_not_found` | 404 | `/api/mcp`, `/internal/mcp` | нет такого сервера |
-| `mcp_tool_not_found` | 404 | `/api/mcp/.../tools` | нет такого инструмента |
+| `integrations_unavailable` | 503 | `/api/mcp`, `/api/local-models` | сервис интеграций не настроен или не отвечает |
+| `integrations_timeout` | 504 | `/api/mcp`, `/api/local-models` | сервис не ответил вовремя |
+| `integrations_error` | 502 | `/api/mcp`, `/api/local-models` | сервис ответил не в формате OpenAI или сломанным JSON |
+| `mcp_server_not_found` | 404 | `/api/mcp`, `/internal/mcp` | нет такого сервера (или он скрыт) |
 | `mcp_server_name_taken` | 409 | `/api/mcp/servers` | сервер с таким именем уже есть |
+| `mcp_server_disabled` | 409 | `/api/mcp/servers/{name}/sync` | сервер выключен |
+| `mcp_tool_not_found` | 404 | `/api/mcp/.../tools` | нет такого инструмента |
 | `invalid_permission` | 400 | `/api/mcp/.../tools` | разрешение не `ask`, `allow` или `deny` |
 | `local_model_not_found` | 404 | `/api/local-models` | нет такой локальной модели |
 | `conversation_not_found` | 404 | `/api/conversations` | нет такого чата |
-| `conversation_busy` | 409 | `/api/conversations` | в чате уже идёт ход |
+| `conversation_busy` | 409 | `/api/conversations/{id}/messages` | в чате уже идёт ход |
 | `skill_not_found` | 404 | `/api/skills`, `/api/conversations` | нет такого навыка |
 | `skill_name_taken` | 409 | `/api/skills` | навык с таким именем уже есть |
 | `tool_call_not_found` | 404 | `/api/tool-calls` | нет такого вызова |
 | `tool_call_not_pending` | 409 | `/api/tool-calls` | вызов не ждёт решения |
-| `tool_limit_reached` | — | поток чата | 20 вызовов инструментов за ход, ход остановлен |
-
-Коды `invalid_value`, `invalid_parameter`, `model_not_found`, `invalid_model` из первой таблицы используются и в новых маршрутах.
+| `tool_limit_reached` | — | событие чата | 20 вызовов инструментов за ход, ход остановлен |
