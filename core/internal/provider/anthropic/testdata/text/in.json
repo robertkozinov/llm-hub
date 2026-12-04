@@ -1,0 +1,6 @@
+{"model":"claude-sonnet-4-6","messages":[
+  {"role":"system","content":"You are terse."},
+  {"role":"developer","content":[{"type":"text","text":"Answer in English.","cache_control":{"type":"ephemeral"}}]},
+  {"role":"user","content":"Hi"}],
+ "temperature":0.2,"top_p":0.9,"stop":"END","max_tokens":100,"user":"u-42","n":1,"presence_penalty":0,
+ "reasoning_effort":"low","top_k":5,"stream_options":{"include_usage":true}}

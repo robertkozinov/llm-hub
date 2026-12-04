@@ -14,6 +14,7 @@ import (
 
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
+	"github.com/robertkozinov/llm-hub/core/internal/provider/httpx"
 )
 
 const okResponse = `{"id":"c1","object":"chat.completion","created":1,"model":"gpt-4o",
@@ -228,8 +229,8 @@ func TestChat_LongNonJSONErrorIsCut(t *testing.T) {
 	})
 	_, err := chat(t, conn)
 	up := asUpstream(t, err)
-	if len(up.Message) > maxErrorText || !utf8.ValidString(up.Message) {
-		t.Errorf("message must be cut to %d bytes of valid UTF-8, got %d bytes", maxErrorText, len(up.Message))
+	if len(up.Message) > httpx.MaxErrorText || !utf8.ValidString(up.Message) {
+		t.Errorf("message must be cut to %d bytes of valid UTF-8, got %d bytes", httpx.MaxErrorText, len(up.Message))
 	}
 }
 

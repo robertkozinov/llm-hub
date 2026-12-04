@@ -1,0 +1,119 @@
+{
+  "max_tokens": 2000,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "What is on the picture and in the file?",
+          "type": "text"
+        },
+        {
+          "source": {
+            "data": "iVBORw0KGgo=",
+            "media_type": "image/png",
+            "type": "base64"
+          },
+          "type": "image"
+        },
+        {
+          "source": {
+            "type": "url",
+            "url": "https://example.com/cat.jpg"
+          },
+          "type": "image"
+        },
+        {
+          "source": {
+            "data": "JVBERi0=",
+            "media_type": "application/pdf",
+            "type": "base64"
+          },
+          "type": "document"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "signature": "sig-A",
+          "thinking": "Two cities, two calls.",
+          "type": "thinking"
+        },
+        {
+          "data": "enc-B",
+          "type": "redacted_thinking"
+        },
+        {
+          "text": "Let me check.",
+          "type": "text"
+        },
+        {
+          "id": "toolu_1",
+          "input": {
+            "city": "Paris"
+          },
+          "name": "get_weather",
+          "type": "tool_use"
+        },
+        {
+          "id": "toolu_2",
+          "input": {},
+          "name": "now",
+          "type": "tool_use"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "content": [
+            {
+              "text": "18C, sunny",
+              "type": "text"
+            }
+          ],
+          "tool_use_id": "toolu_1",
+          "type": "tool_result"
+        },
+        {
+          "content": [
+            {
+              "text": "12:00",
+              "type": "text"
+            }
+          ],
+          "tool_use_id": "toolu_2",
+          "type": "tool_result"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "Thanks. Summarize.",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "role": "system",
+      "content": [
+        {
+          "text": "Keep it short.",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "model": "claude-sonnet-4-6",
+  "system": [
+    {
+      "text": "Be helpful.",
+      "type": "text"
+    }
+  ]
+}

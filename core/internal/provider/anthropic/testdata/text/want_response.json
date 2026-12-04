@@ -1,0 +1,25 @@
+{
+  "id": "msg_01",
+  "object": "chat.completion",
+  "created": 1700000000,
+  "model": "claude-sonnet-4-6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hello there."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2112,
+    "completion_tokens": 4,
+    "total_tokens": 2116,
+    "prompt_tokens_details": {
+      "cache_write_tokens": 100,
+      "cached_tokens": 2000
+    }
+  }
+}

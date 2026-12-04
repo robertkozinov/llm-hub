@@ -39,6 +39,9 @@ const (
 	// Request log entries waiting for the database; when full, new entries are dropped and counted.
 	RequestLogQueue = 4096
 
+	// max_tokens for Anthropic when neither the client nor the catalog gives one: the API requires it.
+	AnthropicMaxTokens = 4096
+
 	CatalogDownloadTimeout = 30 * time.Second
 	CatalogMaxBytes        = 32 << 20
 )

@@ -52,6 +52,9 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	conn := target.Conn
 	ri.provider, ri.model = conn.Code, target.Model
 	req.Model = target.Model
+	if info, ok := s.catalog.Load().Lookup(conn.Code, target.Model); ok && info.Output != nil {
+		conn.ModelMaxOutput = int(*info.Output)
+	}
 
 	if req.Stream {
 		s.chatStream(w, r, conn, req)

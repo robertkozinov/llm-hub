@@ -71,6 +71,7 @@ func (s *Server) rebuild(ctx context.Context) error {
 			Conn: provider.Conn{
 				Code:             p.Code,
 				BaseURL:          p.BaseURL,
+				API:              provider.APIOf(p.Code),
 				FirstByteTimeout: cmp.Or(value(p.FirstByteTimeout), g.firstByte),
 				IdleTimeout:      cmp.Or(value(p.IdleTimeout), g.idle),
 			},

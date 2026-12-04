@@ -1,0 +1,22 @@
+{
+  "max_tokens": 64000,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "Score?",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "model": "claude-sonnet-4-6",
+  "stream": true,
+  "tools": [
+    {
+      "name": "web_search",
+      "type": "web_search_20250305"
+    }
+  ]
+}

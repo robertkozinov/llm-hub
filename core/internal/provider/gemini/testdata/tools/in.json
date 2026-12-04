@@ -1,0 +1,6 @@
+{"model":"gemini-3-pro-preview","messages":[{"role":"user","content":"Weather in Paris and Rome?"}],
+ "tools":[
+   {"type":"function","function":{"name":"get_weather","description":"Current weather","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"],"additionalProperties":false}}},
+   {"type":"function","function":{"name":"now"}},
+   {"type":"google_search","google_search":{}}],
+ "tool_choice":{"type":"function","function":{"name":"get_weather"}},"parallel_tool_calls":true}

@@ -1,0 +1,100 @@
+[
+  {
+    "id": "msg_07",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "claude-sonnet-4-6",
+    "choices": [
+      {
+        "index": 0,
+        "delta": {
+          "role": "assistant",
+          "content": ""
+        },
+        "finish_reason": null
+      }
+    ]
+  },
+  {
+    "id": "msg_07",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "claude-sonnet-4-6",
+    "choices": [
+      {
+        "index": 0,
+        "delta": {
+          "content": "It was 2-0."
+        },
+        "finish_reason": null
+      }
+    ]
+  },
+  {
+    "id": "msg_07",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "claude-sonnet-4-6",
+    "choices": [
+      {
+        "index": 0,
+        "delta": {
+          "provider_content": {
+            "format": "anthropic-claude-v1",
+            "content": [
+              {
+                "id": "srvtoolu_3",
+                "input": {
+                  "query": "score"
+                },
+                "name": "web_search",
+                "type": "server_tool_use"
+              },
+              {
+                "content": [
+                  {
+                    "encrypted_content": "enc-3",
+                    "title": "2-0",
+                    "type": "web_search_result",
+                    "url": "https://news.example/c"
+                  }
+                ],
+                "tool_use_id": "srvtoolu_3",
+                "type": "web_search_tool_result"
+              },
+              {
+                "citations": [
+                  {
+                    "type": "web_search_result_location",
+                    "url": "https://news.example/c",
+                    "title": "2-0",
+                    "encrypted_index": "ei-3",
+                    "cited_text": "2-0"
+                  }
+                ],
+                "text": "It was 2-0.",
+                "type": "text"
+              }
+            ]
+          }
+        },
+        "finish_reason": "stop"
+      }
+    ]
+  },
+  {
+    "id": "msg_07",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "claude-sonnet-4-6",
+    "choices": [],
+    "usage": {
+      "prompt_tokens": 20,
+      "completion_tokens": 15,
+      "total_tokens": 35,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    }
+  }
+]
