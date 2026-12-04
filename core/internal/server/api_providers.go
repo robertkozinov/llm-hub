@@ -203,7 +203,7 @@ func (s *Server) planProvider(ctx context.Context, req addProviderRequest) (stor
 func (s *Server) checkKey(ctx context.Context, p store.Provider, key string) ([]llm.Model, *llm.APIError) {
 	ctx, cancel := context.WithTimeout(ctx, defaults.ListModelsTimeout)
 	defer cancel()
-	list, err := s.Adapter.ListModels(ctx, provider.Conn{Code: p.Code, BaseURL: p.BaseURL, APIKey: key})
+	list, err := s.Adapter.ListModels(ctx, provider.Conn{Code: p.Code, BaseURL: p.BaseURL, APIKey: key, API: provider.APIOf(p.Code)})
 	if err == nil {
 		return list, nil
 	}

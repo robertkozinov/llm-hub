@@ -1,0 +1,47 @@
+{
+  "id": "resp-2",
+  "object": "chat.completion",
+  "created": 1700000000,
+  "model": "gemini-3-pro-preview",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_llmhub_id1",
+            "type": "function",
+            "function": {
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Paris\"}"
+            },
+            "extra_content": {
+              "google": {
+                "thought_signature": "sig-1"
+              }
+            }
+          },
+          {
+            "id": "call_llmhub_id2",
+            "type": "function",
+            "function": {
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Rome\"}"
+            }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 50,
+    "completion_tokens": 10,
+    "total_tokens": 60,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    }
+  }
+}

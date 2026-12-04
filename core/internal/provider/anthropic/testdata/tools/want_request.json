@@ -1,0 +1,60 @@
+{
+  "max_tokens": 64000,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "Weather in Paris and Rome?",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "model": "claude-sonnet-4-6",
+  "output_config": {
+    "format": {
+      "schema": {
+        "type": "object"
+      },
+      "type": "json_schema"
+    }
+  },
+  "tool_choice": {
+    "disable_parallel_tool_use": true,
+    "type": "any"
+  },
+  "tools": [
+    {
+      "cache_control": {
+        "type": "ephemeral"
+      },
+      "description": "Current weather",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "city"
+        ]
+      },
+      "name": "get_weather",
+      "strict": true
+    },
+    {
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "name": "now"
+    },
+    {
+      "max_uses": 2,
+      "name": "web_search",
+      "type": "web_search_20250305"
+    }
+  ]
+}

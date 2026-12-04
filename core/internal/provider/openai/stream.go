@@ -10,6 +10,7 @@ import (
 
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
+	"github.com/robertkozinov/llm-hub/core/internal/provider/httpx"
 	"github.com/robertkozinov/llm-hub/core/internal/sse"
 )
 
@@ -26,13 +27,13 @@ func (a *Adapter) ChatStream(ctx context.Context, c provider.Conn, req *llm.Chat
 	body.StreamOptions = &opts
 
 	ctx, cancel := context.WithCancelCause(ctx)
-	resp, err := a.do(ctx, cancel, c, http.MethodPost, "/chat/completions", body)
+	resp, err := httpx.Do(ctx, cancel, a.client, c, request(c, http.MethodPost, "/chat/completions", body), readUpstreamError(c.Code))
 	if err != nil {
 		cancel(nil)
 		return nil, err
 	}
 
-	idle := watchIdle(resp.Body, c, cancel)
+	idle := httpx.WatchIdle(resp.Body, c, cancel)
 	return &stream{
 		provider: c.Code,
 		ctx:      ctx,
@@ -48,7 +49,7 @@ type stream struct {
 	ctx      context.Context
 	cancel   context.CancelCauseFunc
 	body     io.ReadCloser
-	idle     *idleReader
+	idle     *httpx.IdleReader
 	events   *sse.Reader
 }
 

@@ -1,0 +1,24 @@
+{
+  "max_tokens": 64000,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "Weather in Paris?",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "model": "claude-sonnet-4-6",
+  "stream": true,
+  "tools": [
+    {
+      "input_schema": {
+        "type": "object"
+      },
+      "name": "get_weather"
+    }
+  ]
+}

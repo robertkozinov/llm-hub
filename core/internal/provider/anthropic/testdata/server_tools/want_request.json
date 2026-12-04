@@ -1,0 +1,69 @@
+{
+  "max_tokens": 64000,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "Who won yesterday?",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "server_tool_use",
+          "id": "srvtoolu_1",
+          "name": "web_search",
+          "input": {
+            "query": "match result"
+          }
+        },
+        {
+          "type": "web_search_tool_result",
+          "tool_use_id": "srvtoolu_1",
+          "content": [
+            {
+              "type": "web_search_result",
+              "url": "https://news.example/a",
+              "title": "A wins",
+              "encrypted_content": "enc-1"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Team A won.",
+          "citations": [
+            {
+              "type": "web_search_result_location",
+              "url": "https://news.example/a",
+              "title": "A wins",
+              "encrypted_index": "ei-1",
+              "cited_text": "A won"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "By how much?",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "model": "claude-sonnet-4-6",
+  "tools": [
+    {
+      "max_uses": 1,
+      "name": "web_search",
+      "type": "web_search_20250305"
+    }
+  ]
+}

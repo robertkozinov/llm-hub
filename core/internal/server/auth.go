@@ -10,6 +10,9 @@ import (
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 )
 
+// serviceClient is the client name of requests made with the service password: our CLI and GUI.
+const serviceClient = "llmhub"
+
 // auth checks "Authorization: Bearer <password>" on every route and pins the
 // snapshot for the rest of the request. The service password opens /api and /v1;
 // a gateway password from tokens add opens /v1 only. Passwords are compared by
@@ -24,8 +27,10 @@ func (s *Server) auth(next http.Handler) http.Handler {
 		bearer := strings.EqualFold(scheme, "Bearer")
 		_, isUser := st.tokens[got]
 
+		ri := infoFrom(r.Context())
 		switch {
 		case bearer && subtle.ConstantTimeCompare(got[:], service[:]) == 1:
+			ri.client = serviceClient
 		case bearer && isUser && strings.HasPrefix(r.URL.Path, "/api/"):
 			writeError(w, &llm.APIError{
 				HTTPStatus: http.StatusForbidden,
@@ -35,6 +40,7 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			})
 			return
 		case bearer && isUser:
+			ri.client, ri.token = st.tokens[got], st.tokens[got]
 		default:
 			writeError(w, &llm.APIError{
 				HTTPStatus: http.StatusUnauthorized,

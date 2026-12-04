@@ -93,6 +93,7 @@ func startGateway(t *testing.T, db *store.DB, keys *testSecrets, opt func(*Deps)
 	if err != nil {
 		t.Fatalf("server.New: %v", err)
 	}
+	t.Cleanup(srv.Close) // after gw.Close: cleanups run last first
 	gw := httptest.NewServer(srv)
 	t.Cleanup(gw.Close)
 	return &gateway{url: gw.URL, logs: logs, srv: srv, db: db, keys: keys}

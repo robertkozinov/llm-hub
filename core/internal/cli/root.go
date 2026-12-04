@@ -39,6 +39,6 @@ func NewRootCmd() *cobra.Command {
 	root.PersistentFlags().StringVar(&dataDir.value, "data-dir", def, "directory of the database and serve.json")
 	dataDir.changed = func() bool { return root.PersistentFlags().Changed("data-dir") }
 
-	root.AddCommand(newServeCmd(dataDir), newStatusCmd(dataDir), newKeysCmd(dataDir), newTokensCmd(dataDir), newModelsCmd(dataDir))
+	root.AddCommand(newServeCmd(dataDir), newStatusCmd(dataDir), newKeysCmd(dataDir), newTokensCmd(dataDir), newModelsCmd(dataDir), newLogCmd(dataDir))
 	return root
 }

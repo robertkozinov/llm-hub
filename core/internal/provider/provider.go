@@ -16,6 +16,11 @@ type Conn struct {
 	Code    string
 	BaseURL string
 	APIKey  string // empty for providers without keys (Ollama)
+	API     string // which adapter speaks to the provider: APIOpenAI, APIAnthropic or APIGemini
+
+	// ModelMaxOutput is limit.output of the requested model in the catalog, 0 if unknown.
+	// Set per request: Anthropic needs max_tokens even when the client did not send it.
+	ModelMaxOutput int
 
 	// Resolved for the provider's kind by whoever builds the Conn; zero means the cloud default.
 	FirstByteTimeout time.Duration // wait for the response headers
@@ -31,6 +36,60 @@ type Adapter interface {
 	Chat(ctx context.Context, c Conn, req *llm.ChatRequest) (*llm.ChatResponse, error)
 	ChatStream(ctx context.Context, c Conn, req *llm.ChatRequest) (Stream, error)
 	ListModels(ctx context.Context, c Conn) ([]llm.Model, error)
+}
+
+// The APIs a provider may speak (ADR 3).
+const (
+	APIOpenAI    = "" // OpenAI-compatible: every custom provider
+	APIAnthropic = "anthropic"
+	APIGemini    = "gemini"
+)
+
+// Mux picks the adapter by Conn.API. It must have an adapter for APIOpenAI.
+type Mux map[string]Adapter
+
+var _ Adapter = Mux(nil)
+
+func (m Mux) pick(c Conn) Adapter {
+	if a, ok := m[c.API]; ok {
+		return a
+	}
+	return m[APIOpenAI]
+}
+
+func (m Mux) Chat(ctx context.Context, c Conn, req *llm.ChatRequest) (*llm.ChatResponse, error) {
+	return m.pick(c).Chat(ctx, c, req)
+}
+
+func (m Mux) ChatStream(ctx context.Context, c Conn, req *llm.ChatRequest) (Stream, error) {
+	return m.pick(c).ChatStream(ctx, c, req)
+}
+
+func (m Mux) ListModels(ctx context.Context, c Conn) ([]llm.Model, error) {
+	return m.pick(c).ListModels(ctx, c)
+}
+
+// OllamaShow is answered by the OpenAI-compatible adapter, which knows Ollama's own API.
+func (m Mux) OllamaShow(ctx context.Context, c Conn, model string) (ModelDetails, error) {
+	shower, ok := m[APIOpenAI].(interface {
+		OllamaShow(context.Context, Conn, string) (ModelDetails, error)
+	})
+	if !ok {
+		return ModelDetails{}, fmt.Errorf("%s: model details are not supported", c.Code)
+	}
+	return shower.OllamaShow(ctx, c, model)
+}
+
+// Unsupported is the answer to an OpenAI parameter the provider has no equivalent for
+// (ADR 12). The request does not reach the provider.
+func Unsupported(provider, param string) *llm.APIError {
+	return &llm.APIError{
+		HTTPStatus: http.StatusBadRequest,
+		Message:    fmt.Sprintf("%s does not support the parameter %s: remove it or use another model", provider, param),
+		Type:       "invalid_request_error",
+		Code:       "unsupported_parameter",
+		Param:      param,
+	}
 }
 
 // UpstreamError is a non-2xx response from a provider or an error event inside its stream.

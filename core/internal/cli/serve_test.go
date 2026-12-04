@@ -338,6 +338,24 @@ func TestServe_OpenStreamDoesNotBlockStop(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Error("provider request was not canceled after the forced stop")
 	}
+	rest, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(rest), `"code":"gateway_shutting_down"`) || strings.Contains(string(rest), "[DONE]") {
+		t.Errorf("client got %q, want a gateway_shutting_down error event and no [DONE]", rest)
+	}
+
+	// The log entry of the stopped stream is in the database once serve has returned.
+	db, err := store.Open(context.Background(), filepath.Join(dir, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	entries, err := db.Log(context.Background(), store.LogQuery{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].ErrorCode != "gateway_shutting_down" {
+		t.Errorf("log = %+v, want one gateway_shutting_down entry", entries)
+	}
 }
 
 type syncBuffer struct {

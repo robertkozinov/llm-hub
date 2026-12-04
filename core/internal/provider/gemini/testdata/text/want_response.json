@@ -1,0 +1,91 @@
+{
+  "id": "resp-1",
+  "object": "chat.completion",
+  "created": 1700000000,
+  "model": "gemini-2.5-flash",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"answer\":\"a dot\"}",
+        "reasoning": "Looking at the image...",
+        "reasoning_details": [
+          {
+            "type": "reasoning.encrypted",
+            "data": "sig-text",
+            "format": "google-gemini-v1",
+            "index": 0
+          }
+        ]
+      },
+      "finish_reason": "stop",
+      "logprobs": {
+        "content": [
+          {
+            "token": "{\"",
+            "logprob": -0.01,
+            "bytes": [
+              123,
+              34
+            ],
+            "top_logprobs": [
+              {
+                "token": "{\"",
+                "logprob": -0.01,
+                "bytes": [
+                  123,
+                  34
+                ]
+              },
+              {
+                "token": "[",
+                "logprob": -4.2,
+                "bytes": [
+                  91
+                ]
+              }
+            ]
+          },
+          {
+            "token": "é",
+            "logprob": -0.5,
+            "bytes": [
+              195,
+              169
+            ],
+            "top_logprobs": [
+              {
+                "token": "é",
+                "logprob": -0.5,
+                "bytes": [
+                  195,
+                  169
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "index": 1,
+      "message": {
+        "role": "assistant",
+        "content": "{\"answer\":\"pixel\"}"
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 300,
+    "completion_tokens": 45,
+    "total_tokens": 345,
+    "completion_tokens_details": {
+      "reasoning_tokens": 25
+    },
+    "prompt_tokens_details": {
+      "cached_tokens": 100
+    }
+  }
+}

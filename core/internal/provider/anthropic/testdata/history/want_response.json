@@ -1,0 +1,32 @@
+{
+  "id": "msg_03",
+  "object": "chat.completion",
+  "created": 1700000000,
+  "model": "claude-sonnet-4-6",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Sunny in Paris at noon.",
+        "reasoning_details": [
+          {
+            "type": "reasoning.text",
+            "signature": "sig-C",
+            "format": "anthropic-claude-v1",
+            "index": 0
+          }
+        ]
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 300,
+    "completion_tokens": 2000,
+    "total_tokens": 2300,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    }
+  }
+}

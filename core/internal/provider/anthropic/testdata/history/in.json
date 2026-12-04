@@ -1,0 +1,19 @@
+{"model":"claude-sonnet-4-6","max_completion_tokens":2000,"messages":[
+  {"role":"system","content":"Be helpful."},
+  {"role":"user","content":[
+     {"type":"text","text":"What is on the picture and in the file?"},
+     {"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgo="}},
+     {"type":"image_url","image_url":{"url":"https://example.com/cat.jpg"}},
+     {"type":"file","file":{"filename":"a.pdf","file_data":"data:application/pdf;base64,JVBERi0="}}]},
+  {"role":"assistant","content":"Let me check.","tool_calls":[
+     {"id":"toolu_1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"}},
+     {"id":"toolu_2","type":"function","function":{"name":"now","arguments":""}}],
+   "reasoning":"Two cities, two calls.",
+   "reasoning_details":[
+     {"type":"reasoning.text","text":"Two cities, two calls.","signature":"sig-A","format":"anthropic-claude-v1","index":0},
+     {"type":"reasoning.encrypted","data":"enc-B","format":"anthropic-claude-v1","index":1},
+     {"type":"reasoning.text","text":"from gemini","format":"google-gemini-v1","index":2}]},
+  {"role":"tool","tool_call_id":"toolu_1","content":"18C, sunny"},
+  {"role":"tool","tool_call_id":"toolu_2","content":[{"type":"text","text":"12:00"}]},
+  {"role":"user","content":"Thanks. Summarize."},
+  {"role":"system","content":"Keep it short."}]}

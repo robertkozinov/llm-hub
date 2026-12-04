@@ -1,0 +1,5 @@
+{"candidates":[{"index":0,"content":{"role":"model","parts":[
+   {"functionCall":{"name":"get_weather","args":{"city":"Paris"}},"thoughtSignature":"sig-1"},
+   {"functionCall":{"name":"get_weather","args":{"city":"Rome"}}}]},"finishReason":"STOP"}],
+ "usageMetadata":{"promptTokenCount":50,"candidatesTokenCount":10,"totalTokenCount":60},
+ "modelVersion":"gemini-3-pro-preview","responseId":"resp-2"}

@@ -24,6 +24,8 @@ func (s *Server) routeAPI(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/tokens/{name}", s.removeToken)
 	mux.HandleFunc("GET /api/models", s.listModels)
 	mux.HandleFunc("POST /api/models/sync", s.syncModels)
+	mux.HandleFunc("GET /api/log", s.listLog)
+	mux.HandleFunc("GET /api/log/summary", s.logSummary)
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) *llm.APIError {
@@ -41,9 +43,16 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) *llm.APIError {
 }
 
 type statusResponse struct {
-	PID       int            `json:"pid"`
-	DataDir   string         `json:"data_dir"`
-	Providers []providerView `json:"providers"`
+	PID        int            `json:"pid"`
+	DataDir    string         `json:"data_dir"`
+	Providers  []providerView `json:"providers"`
+	RequestLog requestLogView `json:"request_log"`
+}
+
+type requestLogView struct {
+	// Dropped counts entries lost since serve started: the queue to the database was
+	// full or the database refused them.
+	Dropped uint64 `json:"dropped"`
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
@@ -52,5 +61,10 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "status", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, statusResponse{PID: os.Getpid(), DataDir: s.DataDir, Providers: providers})
+	writeJSON(w, http.StatusOK, statusResponse{
+		PID:        os.Getpid(),
+		DataDir:    s.DataDir,
+		Providers:  providers,
+		RequestLog: requestLogView{Dropped: s.log.Dropped()},
+	})
 }

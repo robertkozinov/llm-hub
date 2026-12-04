@@ -1,0 +1,3 @@
+{"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"Paris 18C, Rome 12C and rain."}]},"finishReason":"STOP"}],
+ "usageMetadata":{"promptTokenCount":80,"candidatesTokenCount":12,"totalTokenCount":92},
+ "modelVersion":"gemini-3-pro-preview","responseId":"resp-3"}

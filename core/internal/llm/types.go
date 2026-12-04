@@ -142,6 +142,7 @@ type APIError struct {
 	Message    string `json:"message"`
 	Type       string `json:"type"`
 	Code       string `json:"code,omitempty"`
+	Param      string `json:"param,omitempty"` // the request field at fault, as OpenAI names it
 }
 
 func (e *APIError) Error() string {

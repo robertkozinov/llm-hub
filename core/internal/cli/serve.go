@@ -19,6 +19,8 @@ import (
 	"github.com/robertkozinov/llm-hub/core/internal/catalog"
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
+	"github.com/robertkozinov/llm-hub/core/internal/provider/anthropic"
+	"github.com/robertkozinov/llm-hub/core/internal/provider/gemini"
 	"github.com/robertkozinov/llm-hub/core/internal/provider/openai"
 	"github.com/robertkozinov/llm-hub/core/internal/runfile"
 	"github.com/robertkozinov/llm-hub/core/internal/secrets"
@@ -104,7 +106,7 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 	srv, err := server.New(ctx, server.Deps{
 		DB:            db,
 		Secrets:       keys,
-		Adapter:       openai.New(provider.NewHTTPClient()),
+		Adapter:       adapters(provider.NewHTTPClient()),
 		ServiceToken:  token,
 		DataDir:       opts.DataDir,
 		Logger:        logger,
@@ -113,6 +115,9 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Runs after the HTTP server has stopped (defers run last first) and before db.Close:
+	// the request log queue is written out.
+	defer srv.Close()
 	// Local models change with ollama pull; refreshing them must not delay the start,
 	// and must end before the database is closed.
 	syncCtx, stopSync := context.WithCancel(ctx)
@@ -154,11 +159,22 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
-		// Closing the connections cancels the request contexts and with them the provider requests.
-		fmt.Fprintln(out, "Time is up, cutting the remaining requests")
+		// Streams get a "gateway is shutting down" error event and every request its log
+		// entry; a request that still hangs is cut when the connections close.
+		fmt.Fprintln(out, "Time is up, stopping the remaining requests")
+		srv.StopRequests(defaults.StopRequestsWait)
 		httpSrv.Close()
 	}
 	return nil
+}
+
+// adapters speak each provider's API (ADR 3); they share one HTTP client and its connections.
+func adapters(client *http.Client) provider.Mux {
+	return provider.Mux{
+		provider.APIOpenAI:    openai.New(client),
+		provider.APIAnthropic: anthropic.New(client),
+		provider.APIGemini:    gemini.New(client),
+	}
 }
 
 // runningPort reports a serve that answers on the port from serve.json. A file left

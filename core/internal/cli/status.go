@@ -29,6 +29,9 @@ func newStatusCmd(dataDir *dataDirFlag) *cobra.Command {
 					Key    string `json:"key"`
 					Models int    `json:"models"`
 				} `json:"providers"`
+				RequestLog struct {
+					Dropped uint64 `json:"dropped"`
+				} `json:"request_log"`
 			}
 			c, err := newAPIClient(dir)
 			if err == nil {
@@ -59,7 +62,13 @@ func newStatusCmd(dataDir *dataDirFlag) *cobra.Command {
 					fmt.Fprintf(tw, "  %s\tkey set\t%s\n", p.Code, plural(p.Models, "model"))
 				}
 			}
-			return tw.Flush()
+			if err := tw.Flush(); err != nil {
+				return err
+			}
+			if n := res.RequestLog.Dropped; n > 0 {
+				fmt.Fprintf(out, "Request log: %d entries lost since start (the database could not keep up)\n", n)
+			}
+			return nil
 		},
 	}
 }
