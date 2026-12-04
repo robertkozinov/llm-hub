@@ -18,6 +18,7 @@ import (
 
 	"github.com/robertkozinov/llm-hub/core/internal/catalog"
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
+	"github.com/robertkozinov/llm-hub/core/internal/integrations"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/provider/anthropic"
 	"github.com/robertkozinov/llm-hub/core/internal/provider/gemini"
@@ -103,6 +104,7 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 	}
 	logger := slog.New(slog.NewTextHandler(out, nil))
 	token := server.NewPassword()
+	ic := &integrations.Client{Token: token}
 	srv, err := server.New(ctx, server.Deps{
 		DB:            db,
 		Secrets:       keys,
@@ -111,6 +113,8 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 		DataDir:       opts.DataDir,
 		Logger:        logger,
 		UpdateCatalog: updateCatalog,
+		Integrations:  ic,
+		Tools:         &integrations.Tools{DB: db, Secrets: keys, Client: ic},
 	})
 	if err != nil {
 		return err
@@ -147,6 +151,9 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 	}
 	defer runfile.Remove(opts.DataDir)
 	fmt.Fprintf(out, "LLM Hub is listening on http://%s/v1\n", ln.Addr())
+	// After the port is ours: the service writes to /internal as soon as it starts.
+	// Stopped after the HTTP server, before the database is closed (defers run last first).
+	defer startIntegrations(ctx, db, ln.Addr().String(), token, logger, out)()
 
 	select {
 	case err := <-serveErr:
@@ -166,6 +173,35 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 		httpSrv.Close()
 	}
 	return nil
+}
+
+// startIntegrations runs the integrations service if the user has set its command
+// (decision 2) and returns the function that stops it.
+func startIntegrations(ctx context.Context, db *store.DB, addr, token string, logger *slog.Logger, out io.Writer) (stop func()) {
+	command, ok, err := db.Setting(ctx, store.SettingIntegrationsCommand)
+	if err != nil {
+		fmt.Fprintf(out, "Warning: read %s: %v\n", store.SettingIntegrationsCommand, err)
+	}
+	if !ok || command == "" {
+		return func() {}
+	}
+	// Its own context: ctx ends with Ctrl+C, but the service should outlive the
+	// requests that are still being finished.
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	s := &integrations.Supervisor{
+		Command: command,
+		Env:     []string{"LLMHUB_URL=http://" + addr, "LLMHUB_TOKEN=" + token},
+		Logger:  logger,
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.Run(runCtx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 // adapters speak each provider's API (ADR 3); they share one HTTP client and its connections.

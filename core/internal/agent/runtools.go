@@ -118,7 +118,7 @@ func (t *turn) callTool(ev ToolCallEvent, tool store.AgentTool, args json.RawMes
 		case d == Deny:
 			return store.ToolCallDenied, string(d), textContent("The user denied this tool call."), nil
 		case d == Always:
-			if err := t.DB.SetToolPermission(t.store, tool.ID, store.PermissionAllow); err != nil {
+			if err := t.DB.SetToolPermissionByID(t.store, tool.ID, store.PermissionAllow); err != nil {
 				return "", "", nil, err
 			}
 		}

@@ -91,7 +91,7 @@ func (s *Server) addConversation(w http.ResponseWriter, r *http.Request) {
 		req.Source = store.SourceGUI
 	case store.SourceGUI, store.SourceCLI:
 	default:
-		writeError(w, invalidParam("source", fmt.Sprintf("source %q: use gui or cli", req.Source)))
+		writeError(w, invalidParam("source", "%s", fmt.Sprintf("source %q: use gui or cli", req.Source)))
 		return
 	}
 	c, err := s.DB.AddConversation(r.Context(), store.Conversation{
@@ -191,7 +191,7 @@ func checkModel(model string) *llm.APIError {
 func pathID(w http.ResponseWriter, r *http.Request, what string) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		writeError(w, notFoundError(what+"_not_found", fmt.Sprintf("no %s with id %q", strings.ReplaceAll(what, "_", " "), r.PathValue("id"))))
+		writeError(w, notFoundError(what+"_not_found", "%s", fmt.Sprintf("no %s with id %q", strings.ReplaceAll(what, "_", " "), r.PathValue("id"))))
 		return 0, false
 	}
 	return id, true
@@ -201,27 +201,17 @@ func pathID(w http.ResponseWriter, r *http.Request, what string) (int64, bool) {
 func (s *Server) storeError(w http.ResponseWriter, op string, err error) {
 	switch {
 	case errors.Is(err, store.ErrConversationNotFound):
-		writeError(w, notFoundError("conversation_not_found", err.Error()))
+		writeError(w, notFoundError("conversation_not_found", "%s", err.Error()))
 	case errors.Is(err, store.ErrSkillNotFound):
-		writeError(w, notFoundError("skill_not_found", err.Error()))
+		writeError(w, notFoundError("skill_not_found", "%s", err.Error()))
 	case errors.Is(err, store.ErrToolCallNotFound):
-		writeError(w, notFoundError("tool_call_not_found", err.Error()))
+		writeError(w, notFoundError("tool_call_not_found", "%s", err.Error()))
 	case errors.Is(err, store.ErrUnknownProvider):
-		writeError(w, notFoundError("model_not_found", err.Error()))
+		writeError(w, notFoundError("model_not_found", "%s", err.Error()))
 	case errors.Is(err, store.ErrSkillNameTaken):
 		writeError(w, &llm.APIError{HTTPStatus: http.StatusConflict, Message: err.Error(),
 			Type: "invalid_request_error", Code: "skill_name_taken"})
 	default:
 		s.internalError(w, op, err)
 	}
-}
-
-func notFoundError(code, msg string) *llm.APIError {
-	return &llm.APIError{HTTPStatus: http.StatusNotFound, Message: msg, Type: "invalid_request_error", Code: code}
-}
-
-func invalidParam(param, msg string) *llm.APIError {
-	e := badRequest("invalid_parameter", msg)
-	e.Param = param
-	return e
 }

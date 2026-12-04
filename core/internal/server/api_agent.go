@@ -82,7 +82,7 @@ func (s *Server) decideToolCall(w http.ResponseWriter, r *http.Request) {
 	switch req.Decision {
 	case agent.Once, agent.Always, agent.Deny:
 	default:
-		writeError(w, invalidParam("decision", fmt.Sprintf("decision %q: use once, always or deny", req.Decision)))
+		writeError(w, invalidParam("decision", "%s", fmt.Sprintf("decision %q: use once, always or deny", req.Decision)))
 		return
 	}
 	if s.approvals.Decide(id, req.Decision) {

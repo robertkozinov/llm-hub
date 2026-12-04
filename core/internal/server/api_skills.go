@@ -50,7 +50,7 @@ func (req *skillRequest) check(create bool) *llm.APIError {
 			*f.v = strings.TrimSpace(*f.v)
 		}
 		if (create && f.v == nil) || (f.v != nil && *f.v == "") {
-			return invalidParam(f.name, f.name+" must not be empty")
+			return invalidParam(f.name, "%s", f.name+" must not be empty")
 		}
 	}
 	return nil

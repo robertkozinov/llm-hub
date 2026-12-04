@@ -11,13 +11,6 @@ import (
 
 var ErrToolCallNotFound = errors.New("tool call not found")
 
-// Tool permissions (decision 7).
-const (
-	PermissionAsk   = "ask"
-	PermissionAllow = "allow"
-	PermissionDeny  = "deny"
-)
-
 // AgentTool is an MCP tool the agent loop may offer to a model.
 type AgentTool struct {
 	ID          int64
@@ -30,15 +23,12 @@ type AgentTool struct {
 
 // AgentTools returns the tools of enabled MCP servers, denied ones too: the model is
 // not offered them, but a call to one still gets a refusal. Ordered by server and tool.
-//
-// The integrations block (migration 00005) adds mcp_tool.available, mcp_tool.description
-// and mcp_server.hidden: once it lands, add "AND t.available = 1 AND s.hidden = 0" and
-// select t.description instead of the empty string.
+// Tools a server no longer has and hidden servers are left out (ADR 13).
 func (d *DB) AgentTools(ctx context.Context) ([]AgentTool, error) {
 	rows, err := d.db.QueryContext(ctx, `
-		SELECT t.id, s.name, t.name, '', t.input_schema, t.permission
+		SELECT t.id, s.name, t.name, COALESCE(t.description, ''), t.input_schema, t.permission
 		FROM mcp_tool t JOIN mcp_server s ON s.id = t.server_id
-		WHERE s.is_enabled = 1
+		WHERE s.is_enabled = 1 AND s.hidden = 0 AND t.available = 1
 		ORDER BY s.name, t.name`)
 	if err != nil {
 		return nil, err
@@ -67,7 +57,8 @@ func (d *DB) ToolPermission(ctx context.Context, toolID int64) (string, error) {
 	return p, err
 }
 
-func (d *DB) SetToolPermission(ctx context.Context, toolID int64, permission string) error {
+// SetToolPermissionByID is the "always" decision of the agent loop.
+func (d *DB) SetToolPermissionByID(ctx context.Context, toolID int64, permission string) error {
 	_, err := d.db.ExecContext(ctx, `UPDATE mcp_tool SET permission = ? WHERE id = ?`, permission, toolID)
 	return err
 }

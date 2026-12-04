@@ -374,3 +374,38 @@ func (b *syncBuffer) String() string {
 	defer b.mu.Unlock()
 	return b.buf.String()
 }
+
+// serve starts the integrations service from the setting, tells it where the core is,
+// and stops it on exit.
+func TestServe_StartsIntegrations(t *testing.T) {
+	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	marker := filepath.Join(t.TempDir(), "service.txt")
+	db, err := store.Open(context.Background(), filepath.Join(dir, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := `echo "$LLMHUB_URL $LLMHUB_TOKEN" > '` + marker + `'; echo ready; sleep 60`
+	if err := db.SetSetting(context.Background(), store.SettingIntegrationsCommand, command); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	r := start(t, serveOptions{DataDir: dir, Secrets: keys})
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(r.out.String(), "line=ready") {
+		if time.Now().After(deadline) {
+			t.Fatalf("the service did not start:\n%s", r.out)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	got, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "http://" + r.addr + " " + r.token + "\n"; string(got) != want {
+		t.Errorf("service env = %q, want %q", got, want)
+	}
+	if err := r.waitStopped(t, 6*time.Second); err != nil {
+		t.Errorf("runServe = %v", err)
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/robertkozinov/llm-hub/core/internal/agent"
 	"github.com/robertkozinov/llm-hub/core/internal/catalog"
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
+	"github.com/robertkozinov/llm-hub/core/internal/integrations"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/reqlog"
@@ -37,6 +38,9 @@ type Deps struct {
 	Catalog *catalog.Catalog
 	// UpdateCatalog fetches a fresh catalog for models sync; nil: no update.
 	UpdateCatalog func(context.Context) (*catalog.Catalog, error)
+	// Integrations is the client of the integrations service; nil: routes that need
+	// it answer 503 integrations_unavailable.
+	Integrations *integrations.Client
 
 	// Tools runs MCP tools for the agent loop; nil: tool calls fail, the chat still works.
 	Tools agent.ToolCaller
@@ -67,6 +71,9 @@ type Server struct {
 	stopCtx context.Context
 	stop    context.CancelFunc
 	active  sync.WaitGroup // running /v1/chat/completions requests and agent turns
+
+	mcpMu sync.Mutex     // one change of MCP servers and their env at a time
+	bg    sync.WaitGroup // work started by a request that outlives it, see background
 }
 
 // New builds the first snapshot: it reads every provider key from the keychain.
@@ -100,6 +107,7 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 	mux.HandleFunc("GET /v1/models", s.models)
 	mux.HandleFunc("/v1/models", methodNotAllowed(http.MethodGet))
 	s.routeAPI(mux)
+	s.routeIntegrations(mux)
 	mux.HandleFunc("/", notFound)
 
 	s.handler = s.logRequests(s.auth(mux))
@@ -132,10 +140,11 @@ func (s *Server) StopRequests(wait time.Duration) {
 	}
 }
 
-// Close writes the rest of the request log. Call it after the HTTP server has stopped:
-// entries of requests that end later are dropped and counted.
+// Close stops background work and writes the rest of the request log. Call it after
+// the HTTP server has stopped: entries of requests that end later are dropped and counted.
 func (s *Server) Close() {
 	s.stop()
+	s.bg.Wait()
 	s.log.Close()
 }
 
