@@ -17,8 +17,10 @@
   ],
   "generationConfig": {
     "candidateCount": 2,
+    "logprobs": 2,
     "maxOutputTokens": 100,
     "presencePenalty": 0.5,
+    "responseLogprobs": true,
     "responseMimeType": "application/json",
     "seed": 7,
     "stopSequences": [

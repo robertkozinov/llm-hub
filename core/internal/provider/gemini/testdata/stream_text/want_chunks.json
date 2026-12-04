@@ -39,7 +39,15 @@
       {
         "index": 0,
         "delta": {
-          "content": "lo!"
+          "content": "lo!",
+          "reasoning_details": [
+            {
+              "type": "reasoning.encrypted",
+              "data": "sig-s",
+              "format": "google-gemini-v1",
+              "index": 0
+            }
+          ]
         },
         "finish_reason": "stop"
       }

@@ -161,7 +161,8 @@ type response struct {
 				} `json:"functionCall"`
 			} `json:"parts"`
 		} `json:"content"`
-		FinishReason string `json:"finishReason"`
+		FinishReason   string          `json:"finishReason"`
+		LogprobsResult *logprobsResult `json:"logprobsResult"`
 	} `json:"candidates"`
 	PromptFeedback *struct {
 		BlockReason string `json:"blockReason"`
@@ -181,6 +182,7 @@ type response struct {
 type converter struct {
 	newID func() string
 	tools map[int]int // candidate index -> tool calls so far
+	sigs  map[int]int // candidate index -> reasoning_details so far
 }
 
 // response converts a whole answer, or one stream chunk when chunk is true.
@@ -196,7 +198,7 @@ func (cv *converter) response(r response, created int64, model string, chunk boo
 		out.Object = "chat.completion.chunk"
 	}
 	if cv.tools == nil {
-		cv.tools = map[int]int{}
+		cv.tools, cv.sigs = map[int]int{}, map[int]int{}
 	}
 	for _, cand := range r.Candidates {
 		msg := &llm.Message{}
@@ -204,8 +206,16 @@ func (cv *converter) response(r response, created int64, model string, chunk boo
 			msg.Role = "assistant"
 		}
 		var text, reasoning strings.Builder
+		var details []convert.ReasoningDetail
 		hasText := false
 		for _, p := range cand.Content.Parts {
+			// A signature on a text or thought part goes back with the model's turn, so that
+			// Gemini keeps its reasoning across turns; function calls carry their own.
+			if p.ThoughtSignature != "" && p.FunctionCall == nil {
+				details = append(details, convert.ReasoningDetail{Type: convert.ReasoningEncrypted,
+					Data: p.ThoughtSignature, Format: reasoningFormat, Index: cv.sigs[cand.Index]})
+				cv.sigs[cand.Index]++
+			}
 			switch {
 			case p.FunctionCall != nil:
 				i := cv.tools[cand.Index]
@@ -235,9 +245,9 @@ func (cv *converter) response(r response, created int64, model string, chunk boo
 		case !chunk:
 			msg.Content = llm.Content{Null: true}
 		}
-		convert.SetReasoning(msg, reasoning.String(), nil)
+		convert.SetReasoning(msg, reasoning.String(), details)
 
-		choice := llm.Choice{Index: cand.Index}
+		choice := llm.Choice{Index: cand.Index, Logprobs: cand.LogprobsResult.openAI()}
 		if chunk {
 			choice.Delta = msg
 		} else {
@@ -293,6 +303,55 @@ func finishReason(reason string, toolCalls bool) string {
 	default:
 		return "stop"
 	}
+}
+
+// reasoningFormat marks reasoning_details written by this adapter: only these go back to Gemini.
+const reasoningFormat = "google-gemini-v1"
+
+type logprobsResult struct {
+	ChosenCandidates []tokenLogprob `json:"chosenCandidates"`
+	TopCandidates    []struct {
+		Candidates []tokenLogprob `json:"candidates"`
+	} `json:"topCandidates"`
+}
+
+type tokenLogprob struct {
+	Token          string  `json:"token"`
+	LogProbability float64 `json:"logProbability"`
+}
+
+type openAILogprob struct {
+	Token       string          `json:"token"`
+	Logprob     float64         `json:"logprob"`
+	Bytes       []int           `json:"bytes"`
+	TopLogprobs []openAILogprob `json:"top_logprobs,omitempty"`
+}
+
+// openAI gives choice.logprobs: {"content":[{token, logprob, bytes, top_logprobs}]}.
+// topCandidates are per chosen token, in the same order.
+func (lr *logprobsResult) openAI() json.RawMessage {
+	if lr == nil || len(lr.ChosenCandidates) == 0 {
+		return nil
+	}
+	content := make([]openAILogprob, len(lr.ChosenCandidates))
+	for i, c := range lr.ChosenCandidates {
+		content[i] = logprob(c)
+		content[i].TopLogprobs = []openAILogprob{}
+		if i < len(lr.TopCandidates) {
+			for _, top := range lr.TopCandidates[i].Candidates {
+				content[i].TopLogprobs = append(content[i].TopLogprobs, logprob(top))
+			}
+		}
+	}
+	return convert.Raw(map[string]any{"content": content})
+}
+
+func logprob(t tokenLogprob) openAILogprob {
+	b := make([]int, len(t.Token))
+	for i := range len(t.Token) {
+		b[i] = int(t.Token[i])
+	}
+	return openAILogprob{Token: t.Token, Logprob: t.LogProbability, Bytes: b}
 }
 
 // The thought signature of a function call travels in the tool call as Google's own

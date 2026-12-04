@@ -162,7 +162,7 @@ func TestUnsupported(t *testing.T) {
 		param string // empty: accepted
 	}{
 		{`"logit_bias":{"1":2}`, "logit_bias"},
-		{`"logprobs":true`, "logprobs"},
+		{`"logprobs":true,"top_logprobs":3`, ""},
 		{`"logprobs":false`, ""},
 		{`"store":true`, "store"},
 		{`"n":3`, ""},

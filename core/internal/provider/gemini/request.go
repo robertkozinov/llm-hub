@@ -13,13 +13,12 @@ import (
 )
 
 // unsupported are OpenAI parameters generateContent has no equivalent for (ADR 12).
-// logprobs exist in Gemini, but their answer is not translated yet.
-var unsupported = []string{"logit_bias", "logprobs", "top_logprobs", "audio", "modalities", "prediction",
-	"web_search_options", "store", "metadata"}
+var unsupported = []string{"logit_bias", "audio", "modalities", "prediction", "web_search_options", "store", "metadata"}
 
 // handled are OpenAI parameters in Extra that buildRequest translates itself. Gemini has
 // no user and always may call functions in parallel, so those two change nothing.
-var handled = []string{"reasoning_effort", "presence_penalty", "frequency_penalty", "parallel_tool_calls", "user"}
+var handled = []string{"reasoning_effort", "presence_penalty", "frequency_penalty", "parallel_tool_calls", "user",
+	"logprobs", "top_logprobs"}
 
 type part = map[string]any
 
@@ -72,6 +71,12 @@ func buildRequest(c provider.Conn, req *llm.ChatRequest) (map[string]any, error)
 	for openai, gemini := range map[string]string{"presence_penalty": "presencePenalty", "frequency_penalty": "frequencyPenalty"} {
 		if raw, ok := req.Extra[openai]; ok && !convert.IsNoop(raw) {
 			gen[gemini] = raw
+		}
+	}
+	if string(req.Extra["logprobs"]) == "true" {
+		gen["responseLogprobs"] = true
+		if raw, ok := req.Extra["top_logprobs"]; ok && !convert.IsNoop(raw) {
+			gen["logprobs"] = raw
 		}
 	}
 	stop, err := convert.Stop(req.Stop)
@@ -230,6 +235,7 @@ func convertMessages(code string, in []llm.Message) ([]part, []content, error) {
 				names[tc.ID] = tc.Function.Name
 				parts = append(parts, p)
 			}
+			signText(parts, m)
 			add("model", parts)
 		case "tool":
 			name := cmp.Or(names[m.ToolCallID], m.Name)
@@ -247,6 +253,26 @@ func convertMessages(code string, in []llm.Message) ([]part, []content, error) {
 		}
 	}
 	return system, out, nil
+}
+
+// signText puts back the last thought signature Gemini gave with the text of this turn.
+// The gateway joins the text into one part, so the signature goes on the last text part.
+func signText(parts []part, m llm.Message) {
+	sig := ""
+	for _, d := range convert.Reasoning(m) {
+		if d.Format == reasoningFormat && d.Type == convert.ReasoningEncrypted && d.Data != "" {
+			sig = d.Data
+		}
+	}
+	if sig == "" {
+		return
+	}
+	for i := len(parts) - 1; i >= 0; i-- {
+		if _, ok := parts[i]["text"]; ok {
+			parts[i]["thoughtSignature"] = sig
+			return
+		}
+	}
 }
 
 func functionCall(tc llm.ToolCall, param string) (part, error) {

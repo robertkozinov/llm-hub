@@ -9,9 +9,64 @@
       "message": {
         "role": "assistant",
         "content": "{\"answer\":\"a dot\"}",
-        "reasoning": "Looking at the image..."
+        "reasoning": "Looking at the image...",
+        "reasoning_details": [
+          {
+            "type": "reasoning.encrypted",
+            "data": "sig-text",
+            "format": "google-gemini-v1",
+            "index": 0
+          }
+        ]
       },
-      "finish_reason": "stop"
+      "finish_reason": "stop",
+      "logprobs": {
+        "content": [
+          {
+            "token": "{\"",
+            "logprob": -0.01,
+            "bytes": [
+              123,
+              34
+            ],
+            "top_logprobs": [
+              {
+                "token": "{\"",
+                "logprob": -0.01,
+                "bytes": [
+                  123,
+                  34
+                ]
+              },
+              {
+                "token": "[",
+                "logprob": -4.2,
+                "bytes": [
+                  91
+                ]
+              }
+            ]
+          },
+          {
+            "token": "é",
+            "logprob": -0.5,
+            "bytes": [
+              195,
+              169
+            ],
+            "top_logprobs": [
+              {
+                "token": "é",
+                "logprob": -0.5,
+                "bytes": [
+                  195,
+                  169
+                ]
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "index": 1,

@@ -2,5 +2,5 @@ data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"Gree
 
 data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"Hel"}]}}],"usageMetadata":{"promptTokenCount":3,"totalTokenCount":3},"modelVersion":"gemini-2.5-flash","responseId":"resp-4"}
 
-data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"lo!"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2,"totalTokenCount":12,"thoughtsTokenCount":7},"modelVersion":"gemini-2.5-flash","responseId":"resp-4"}
+data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"lo!","thoughtSignature":"sig-s"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2,"totalTokenCount":12,"thoughtsTokenCount":7},"modelVersion":"gemini-2.5-flash","responseId":"resp-4"}
 

@@ -1,5 +1,79 @@
-{"candidates":[
-  {"index":0,"content":{"role":"model","parts":[{"text":"Looking at the image...","thought":true},{"text":"{\"answer\":"},{"text":"\"a dot\"}"}]},"finishReason":"STOP"},
-  {"index":1,"content":{"role":"model","parts":[{"text":"{\"answer\":\"pixel\"}"}]},"finishReason":"MAX_TOKENS"}],
- "usageMetadata":{"promptTokenCount":300,"candidatesTokenCount":20,"totalTokenCount":345,"cachedContentTokenCount":100,"thoughtsTokenCount":25},
- "modelVersion":"gemini-2.5-flash","responseId":"resp-1"}
+{
+ "candidates": [
+  {
+   "index": 0,
+   "content": {
+    "role": "model",
+    "parts": [
+     {
+      "text": "Looking at the image...",
+      "thought": true
+     },
+     {
+      "text": "{\"answer\":"
+     },
+     {
+      "text": "\"a dot\"}",
+      "thoughtSignature": "sig-text"
+     }
+    ]
+   },
+   "finishReason": "STOP",
+   "logprobsResult": {
+    "chosenCandidates": [
+     {
+      "token": "{\"",
+      "logProbability": -0.01
+     },
+     {
+      "token": "\u00e9",
+      "logProbability": -0.5
+     }
+    ],
+    "topCandidates": [
+     {
+      "candidates": [
+       {
+        "token": "{\"",
+        "logProbability": -0.01
+       },
+       {
+        "token": "[",
+        "logProbability": -4.2
+       }
+      ]
+     },
+     {
+      "candidates": [
+       {
+        "token": "\u00e9",
+        "logProbability": -0.5
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "index": 1,
+   "content": {
+    "role": "model",
+    "parts": [
+     {
+      "text": "{\"answer\":\"pixel\"}"
+     }
+    ]
+   },
+   "finishReason": "MAX_TOKENS"
+  }
+ ],
+ "usageMetadata": {
+  "promptTokenCount": 300,
+  "candidatesTokenCount": 20,
+  "totalTokenCount": 345,
+  "cachedContentTokenCount": 100,
+  "thoughtsTokenCount": 25
+ },
+ "modelVersion": "gemini-2.5-flash",
+ "responseId": "resp-1"
+}

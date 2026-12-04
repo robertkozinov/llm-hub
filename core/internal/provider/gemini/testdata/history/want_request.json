@@ -12,6 +12,23 @@
       "role": "model",
       "parts": [
         {
+          "text": "Let me look it up.",
+          "thoughtSignature": "sig-old"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Go on."
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
           "functionCall": {
             "args": {
               "city": "Paris"
