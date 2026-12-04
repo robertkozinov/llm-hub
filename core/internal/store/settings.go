@@ -23,6 +23,8 @@ func (d *DB) Setting(ctx context.Context, key string) (value string, ok bool, er
 // Keys of the settings table. A missing row means the default from package defaults.
 const (
 	SettingShutdownTimeout = "serve.shutdown_timeout"
+	// The command that starts the integrations service; unset: serve does not start it.
+	SettingIntegrationsCommand = "integrations.command"
 )
 
 // TimeoutSettings are the keys of the general provider timeouts for a kind ("cloud", "local").
