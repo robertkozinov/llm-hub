@@ -58,15 +58,18 @@ func newFakeService(t *testing.T) *fakeService {
 	return f
 }
 
-func (f *fakeService) called(call string) bool {
+func (f *fakeService) called(call string) bool { return f.count(call) > 0 }
+
+func (f *fakeService) count(call string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	n := 0
 	for _, c := range f.calls {
 		if c == call {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
 }
 
 func (f *fakeService) lastBody() map[string]json.RawMessage {
@@ -356,12 +359,35 @@ func TestLocalModels(t *testing.T) {
 
 	jsonEqual(t, []byte(`{"data":[{"hf_repo":"org/m","quantizations":["Q4_K_M"],"size_bytes":10,"downloads":5}]}`),
 		g.mustCall(t, "GET", "/api/local-models/search?query=m", "", http.StatusOK))
-	g.mustCall(t, "POST", "/api/local-models", `{"hf_repo":"org/m","quantization":"Q4_K_M"}`, http.StatusAccepted)
-	if got := string(svc.lastBody()["hf_repo"]); got != `"org/m"` {
-		t.Errorf("pull hf_repo = %s", got)
+
+	// The model is there at once, before the service reports anything.
+	downloading := `{"id":1,"hf_repo":"org/m","quantization":"Q4_K_M","model":"ollama/hf.co/org/m:Q4_K_M",
+		"status":"downloading","progress":null,"size_bytes":null,"error":null}`
+	jsonEqual(t, []byte(downloading),
+		g.mustCall(t, "POST", "/api/local-models", `{"hf_repo":"org/m","quantization":"Q4_K_M"}`, http.StatusAccepted))
+	pull := svc.lastBody()
+	if string(pull["hf_repo"]) != `"org/m"` || string(pull["ollama_name"]) != `"hf.co/org/m:Q4_K_M"` {
+		t.Errorf("pull body = %s %s, want the repository and its Ollama name", pull["hf_repo"], pull["ollama_name"])
 	}
-	resp, body := g.call(t, "POST", "/api/local-models", `{"hf_repo":"nope"}`)
-	wantError(t, resp, body, http.StatusBadRequest, "invalid_parameter")
+	jsonEqual(t, []byte(`{"data":[`+downloading+`]}`), g.mustCall(t, "GET", "/api/local-models", "", http.StatusOK))
+
+	// The same model again: no second download.
+	pulls := svc.count("POST /local/models/pull")
+	jsonEqual(t, []byte(downloading),
+		g.mustCall(t, "POST", "/api/local-models", `{"hf_repo":"org/m","quantization":"Q4_K_M"}`, http.StatusOK))
+	if got := svc.count("POST /local/models/pull"); got != pulls {
+		t.Errorf("pulls = %d, want %d: the model is downloading already", got, pulls)
+	}
+
+	g.mustCall(t, "POST", "/internal/local-models/status",
+		`{"hf_repo":"org/m","quantization":"Q4_K_M","ollama_name":"hf.co/org/m:Q4_K_M","status":"error","error":"disk full"}`,
+		http.StatusNoContent)
+	// A model in error is pulled again.
+	jsonEqual(t, []byte(downloading),
+		g.mustCall(t, "POST", "/api/local-models", `{"hf_repo":"org/m","quantization":"Q4_K_M"}`, http.StatusAccepted))
+	if got := svc.count("POST /local/models/pull"); got != pulls+1 {
+		t.Errorf("pulls = %d, want %d: a failed model is pulled again", got, pulls+1)
+	}
 
 	g.mustCall(t, "POST", "/internal/local-models/status",
 		`{"hf_repo":"org/m","quantization":"Q4_K_M","ollama_name":"hf.co/org/m:Q4_K_M","status":"downloading","progress":0.25,"size_bytes":10}`,
@@ -377,6 +403,39 @@ func TestLocalModels(t *testing.T) {
 	for _, path := range []string{"/api/local-models/1", "/api/local-models/abc"} {
 		resp, body := g.call(t, "DELETE", path, "")
 		wantError(t, resp, body, http.StatusNotFound, "local_model_not_found")
+	}
+}
+
+func TestPullLocalModel_Errors(t *testing.T) {
+	tests := []struct {
+		name, body string
+		status     int
+		code       string
+	}{
+		{"no slash", `{"hf_repo":"nope"}`, http.StatusBadRequest, "invalid_parameter"},
+		{"empty owner", `{"hf_repo":"/m"}`, http.StatusBadRequest, "invalid_parameter"},
+	}
+	g := newIntegrationsGateway(t, newFakeService(t))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, body := g.call(t, "POST", "/api/local-models", tt.body)
+			wantError(t, resp, body, tt.status, tt.code)
+		})
+	}
+}
+
+// Without the service the model is still recorded, in error, so a later POST retries it.
+func TestPullLocalModel_ServiceDown(t *testing.T) {
+	g := newIntegrationsGateway(t, nil)
+	resp, body := g.call(t, "POST", "/api/local-models", `{"hf_repo":"org/m"}`)
+	wantError(t, resp, body, http.StatusServiceUnavailable, "integrations_unavailable")
+	var list struct {
+		Data []localModelView `json:"data"`
+	}
+	json.Unmarshal(g.mustCall(t, "GET", "/api/local-models", "", http.StatusOK), &list)
+	if len(list.Data) != 1 || list.Data[0].Status != store.LocalError || list.Data[0].Model != "ollama/hf.co/org/m" ||
+		list.Data[0].Error == nil || !strings.Contains(*list.Data[0].Error, "not running") {
+		t.Errorf("local models = %+v, want org/m in error, named hf.co/org/m", list.Data)
 	}
 }
 

@@ -226,3 +226,49 @@ func TestReportLocalModel(t *testing.T) {
 		t.Errorf("second remove: %v, want ErrNotFound", err)
 	}
 }
+
+func TestStartLocalModel(t *testing.T) {
+	ctx := context.Background()
+	db, _ := openTest(t)
+	if err := db.SyncBuiltin(ctx, provider.Builtin); err != nil {
+		t.Fatal(err)
+	}
+	want := LocalModel{HFRepo: "org/repo", Quantization: "Q4_K_M", OllamaName: "hf.co/org/repo:Q4_K_M"}
+	start := func(wantStarted bool) LocalModel {
+		t.Helper()
+		m, started, err := db.StartLocalModel(ctx, want.HFRepo, want.Quantization, want.OllamaName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if started != wantStarted {
+			t.Errorf("started = %v, want %v", started, wantStarted)
+		}
+		return m
+	}
+
+	m := start(true)
+	if m.ID == 0 || m.Status != LocalDownloading || m.OllamaName != want.OllamaName || m.Progress != nil {
+		t.Errorf("new model = %+v, want downloading %s", m, want.OllamaName)
+	}
+	var rows, available int
+	err := db.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(available), 0) FROM model WHERE model_name = ?`,
+		want.OllamaName).Scan(&rows, &available)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 || available != 0 {
+		t.Errorf("model rows = %d, available = %d, want one unavailable row", rows, available)
+	}
+
+	if again := start(false); again.ID != m.ID {
+		t.Errorf("second start = %+v, want the same model %d", again, m.ID)
+	}
+
+	if err := db.ReportLocalModel(ctx, LocalModel{HFRepo: want.HFRepo, Quantization: want.Quantization,
+		OllamaName: want.OllamaName, Status: LocalError, Error: "disk full"}); err != nil {
+		t.Fatal(err)
+	}
+	if retry := start(true); retry.ID != m.ID || retry.Status != LocalDownloading || retry.Error != "" {
+		t.Errorf("start after error = %+v, want the same model downloading again", retry)
+	}
+}

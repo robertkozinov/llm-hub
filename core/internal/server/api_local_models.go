@@ -23,6 +23,19 @@ type localModelView struct {
 	Error        *string  `json:"error"`
 }
 
+func localModelViewOf(m store.LocalModel) localModelView {
+	return localModelView{
+		ID:           m.ID,
+		HFRepo:       m.HFRepo,
+		Quantization: nullable(m.Quantization),
+		Model:        store.OllamaProvider + "/" + m.OllamaName,
+		Status:       m.Status,
+		Progress:     m.Progress,
+		SizeBytes:    m.SizeBytes,
+		Error:        nullable(m.Error),
+	}
+}
+
 func (s *Server) listLocalModels(w http.ResponseWriter, r *http.Request) {
 	models, err := s.DB.LocalModels(r.Context())
 	if err != nil {
@@ -31,16 +44,7 @@ func (s *Server) listLocalModels(w http.ResponseWriter, r *http.Request) {
 	}
 	data := []localModelView{}
 	for _, m := range models {
-		data = append(data, localModelView{
-			ID:           m.ID,
-			HFRepo:       m.HFRepo,
-			Quantization: nullable(m.Quantization),
-			Model:        store.OllamaProvider + "/" + m.OllamaName,
-			Status:       m.Status,
-			Progress:     m.Progress,
-			SizeBytes:    m.SizeBytes,
-			Error:        nullable(m.Error),
-		})
+		data = append(data, localModelViewOf(m))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": data})
 }
@@ -59,9 +63,11 @@ func (s *Server) searchLocalModels(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": data})
 }
 
-// pullLocalModel only starts the download: the service reports progress to
-// POST /internal/local-models/status, and the model shows up in the list from there.
+// pullLocalModel records the model and starts the download: the service reports
+// progress to POST /internal/local-models/status. The same model again is answered
+// as it is, unless it failed: then it is pulled again.
 func (s *Server) pullLocalModel(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	var req struct {
 		HFRepo       string `json:"hf_repo"`
 		Quantization string `json:"quantization"`
@@ -74,15 +80,40 @@ func (s *Server) pullLocalModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, invalidParam("hf_repo", "hf_repo %q: want a Hugging Face repository like org/name", req.HFRepo))
 		return
 	}
+	name := ollamaName(req.HFRepo, req.Quantization)
+	m, started, err := s.DB.StartLocalModel(ctx, req.HFRepo, req.Quantization, name)
+	if err != nil {
+		s.internalError(w, "pull local model", err)
+		return
+	}
+	if !started {
+		writeJSON(w, http.StatusOK, localModelViewOf(m))
+		return
+	}
 	c, err := s.integrations()
 	if err == nil {
-		err = c.PullModel(r.Context(), req.HFRepo, req.Quantization)
+		err = c.PullModel(ctx, req.HFRepo, req.Quantization, name)
 	}
 	if err != nil {
+		// The model stays in the list in error, and the next POST pulls it again.
+		m.Status, m.Error = store.LocalError, err.Error()
+		if err := s.DB.ReportLocalModel(context.WithoutCancel(ctx), m); err != nil {
+			s.Logger.Warn("save local model error", "hf_repo", req.HFRepo, "error", err)
+		}
 		s.integrationsFailed(w, "pull local model", err)
 		return
 	}
-	w.WriteHeader(http.StatusAccepted)
+	writeJSON(w, http.StatusAccepted, localModelViewOf(m))
+}
+
+// ollamaName is the name Ollama gives a model it pulls from Hugging Face itself, so
+// the core knows it before the download ends. Without a quantization Ollama picks
+// the repository's default.
+func ollamaName(hfRepo, quantization string) string {
+	if quantization == "" {
+		return "hf.co/" + hfRepo
+	}
+	return "hf.co/" + hfRepo + ":" + quantization
 }
 
 // removeLocalModel deletes the model from Ollama, then the row. A model Ollama does

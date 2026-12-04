@@ -36,33 +36,14 @@ func (d *DB) ReportLocalModel(ctx context.Context, m LocalModel) error {
 		m.Error = ""
 	}
 	return d.inTx(ctx, func(tx *sql.Tx) error {
-		var providerID int64
-		if err := tx.QueryRowContext(ctx, `SELECT id FROM provider WHERE code = ?`, OllamaProvider).Scan(&providerID); err != nil {
-			return providerErr(OllamaProvider, err)
-		}
-		ready := m.Status == LocalReady
-		var modelID int64
-		err := tx.QueryRowContext(ctx, `
-			INSERT INTO model (provider_id, model_name, kind, available) VALUES (?, ?, 'chat', ?)
-			ON CONFLICT (provider_id, model_name) DO UPDATE SET available = excluded.available
-			RETURNING id`, providerID, m.OllamaName, ready).Scan(&modelID)
+		modelID, err := upsertOllamaModel(ctx, tx, m.OllamaName, m.Status == LocalReady)
 		if err != nil {
 			return err
 		}
-
-		var id int64
-		err = tx.QueryRowContext(ctx, `SELECT id FROM local_model WHERE hf_repo = ? AND coalesce(quantization, '') = ?`,
-			m.HFRepo, m.Quantization).Scan(&id)
+		id, err := localModelID(ctx, tx, m.HFRepo, m.Quantization)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			// A model row is linked to one local model: an older row that pointed at the
-			// same Ollama name (another quantization pulled under it) lets go of it.
-			if _, err := tx.ExecContext(ctx, `DELETE FROM local_model WHERE model_id = ?`, modelID); err != nil {
-				return err
-			}
-			_, err = tx.ExecContext(ctx, `INSERT INTO local_model (model_id, hf_repo, quantization, size_bytes, status, progress, error)
-				VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				modelID, m.HFRepo, nullString(m.Quantization), m.SizeBytes, m.Status, m.Progress, nullString(m.Error))
+			_, err = insertLocalModel(ctx, tx, modelID, m)
 			return err
 		case err != nil:
 			return err
@@ -73,6 +54,78 @@ func (d *DB) ReportLocalModel(ctx context.Context, m LocalModel) error {
 			WHERE id = ?`, modelID, m.Status, m.SizeBytes, m.Progress, nullString(m.Error), id)
 		return err
 	})
+}
+
+// StartLocalModel records a download the user asked for, before the service reports
+// anything: the Ollama name is known in advance, so the model row is there at once,
+// unavailable until the download is ready. started is false when the model is already
+// there and not in error: nothing is to be pulled again.
+func (d *DB) StartLocalModel(ctx context.Context, hfRepo, quantization, ollamaName string) (m LocalModel, started bool, err error) {
+	err = d.inTx(ctx, func(tx *sql.Tx) error {
+		id, err := localModelID(ctx, tx, hfRepo, quantization)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			modelID, err := upsertOllamaModel(ctx, tx, ollamaName, false)
+			if err != nil {
+				return err
+			}
+			id, err = insertLocalModel(ctx, tx, modelID, LocalModel{HFRepo: hfRepo, Quantization: quantization, Status: LocalDownloading})
+			if err != nil {
+				return err
+			}
+			started = true
+		case err != nil:
+			return err
+		default:
+			res, err := tx.ExecContext(ctx, `UPDATE local_model SET status = ?, progress = NULL, error = NULL
+				WHERE id = ? AND status = ?`, LocalDownloading, id, LocalError)
+			if err != nil {
+				return err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return err
+			}
+			started = n == 1
+		}
+		m, err = scanLocalModel(tx.QueryRowContext(ctx, localModelQuery+` WHERE l.id = ?`, id))
+		return err
+	})
+	return m, started, err
+}
+
+// upsertOllamaModel returns the model row of the Ollama provider for a local model.
+func upsertOllamaModel(ctx context.Context, tx *sql.Tx, ollamaName string, available bool) (int64, error) {
+	var providerID int64
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM provider WHERE code = ?`, OllamaProvider).Scan(&providerID); err != nil {
+		return 0, providerErr(OllamaProvider, err)
+	}
+	var modelID int64
+	err := tx.QueryRowContext(ctx, `
+		INSERT INTO model (provider_id, model_name, kind, available) VALUES (?, ?, 'chat', ?)
+		ON CONFLICT (provider_id, model_name) DO UPDATE SET available = excluded.available
+		RETURNING id`, providerID, ollamaName, available).Scan(&modelID)
+	return modelID, err
+}
+
+func localModelID(ctx context.Context, tx *sql.Tx, hfRepo, quantization string) (int64, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM local_model WHERE hf_repo = ? AND coalesce(quantization, '') = ?`,
+		hfRepo, quantization).Scan(&id)
+	return id, err
+}
+
+func insertLocalModel(ctx context.Context, tx *sql.Tx, modelID int64, m LocalModel) (int64, error) {
+	// A model row is linked to one local model: an older row that pointed at the
+	// same Ollama name (another quantization pulled under it) lets go of it.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM local_model WHERE model_id = ?`, modelID); err != nil {
+		return 0, err
+	}
+	var id int64
+	err := tx.QueryRowContext(ctx, `INSERT INTO local_model (model_id, hf_repo, quantization, size_bytes, status, progress, error)
+		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		modelID, m.HFRepo, nullString(m.Quantization), m.SizeBytes, m.Status, m.Progress, nullString(m.Error)).Scan(&id)
+	return id, err
 }
 
 const localModelQuery = `

@@ -122,9 +122,10 @@ func (c *Client) SearchModels(ctx context.Context, query string) ([]SearchResult
 	return resp.Data, err
 }
 
-// PullModel starts a download; progress comes with POST /internal/local-models/status.
-func (c *Client) PullModel(ctx context.Context, hfRepo, quantization string) error {
-	body := map[string]string{"hf_repo": hfRepo, "quantization": quantization}
+// PullModel starts a download under the Ollama name the core has chosen; progress
+// comes with POST /internal/local-models/status.
+func (c *Client) PullModel(ctx context.Context, hfRepo, quantization, ollamaName string) error {
+	body := map[string]string{"hf_repo": hfRepo, "quantization": quantization, "ollama_name": ollamaName}
 	return c.do(ctx, c.timeout(), http.MethodPost, "/local/models/pull", body, nil)
 }
 
