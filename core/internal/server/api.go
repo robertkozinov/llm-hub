@@ -26,6 +26,16 @@ func (s *Server) routeAPI(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/models/sync", s.syncModels)
 	mux.HandleFunc("GET /api/log", s.listLog)
 	mux.HandleFunc("GET /api/log/summary", s.logSummary)
+
+	mux.HandleFunc("GET /api/conversations", s.listConversations)
+	mux.HandleFunc("POST /api/conversations", s.addConversation)
+	mux.HandleFunc("GET /api/conversations/{id}", s.getConversation)
+	mux.HandleFunc("PATCH /api/conversations/{id}", s.updateConversation)
+	mux.HandleFunc("DELETE /api/conversations/{id}", s.deleteConversation)
+	mux.HandleFunc("GET /api/skills", s.listSkills)
+	mux.HandleFunc("POST /api/skills", s.addSkill)
+	mux.HandleFunc("PATCH /api/skills/{id}", s.updateSkill)
+	mux.HandleFunc("DELETE /api/skills/{id}", s.deleteSkill)
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) *llm.APIError {
