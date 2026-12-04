@@ -3,6 +3,7 @@
 package gemini
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -372,9 +373,15 @@ func thoughtSignature(tc llm.ToolCall) string {
 	return ec.Google.ThoughtSignature
 }
 
+// cmpRaw gives tool call arguments as OpenAI does: compact JSON. Gemini indents them,
+// and some clients compare argument strings.
 func cmpRaw(raw json.RawMessage) json.RawMessage {
 	if len(raw) == 0 {
 		return json.RawMessage("{}")
 	}
-	return raw
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, raw); err != nil {
+		return raw
+	}
+	return buf.Bytes()
 }
