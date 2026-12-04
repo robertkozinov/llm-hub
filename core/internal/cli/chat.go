@@ -301,11 +301,9 @@ func (s *chatSession) turn(ctx context.Context, lines <-chan string, text string
 			if ev.Error != nil && ev.Error.Message != "" {
 				msg = ev.Error.Message
 			}
+			// The caller prints it once, as for any failed turn.
 			if turnErr == nil {
 				turnErr = errors.New(msg)
-			}
-			if s.interactive {
-				p.statusLine("Error: " + msg)
 			}
 		case "done":
 			return turnErr

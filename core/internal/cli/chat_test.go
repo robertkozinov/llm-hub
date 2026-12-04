@@ -189,6 +189,26 @@ func TestChat_Interactive(t *testing.T) {
 	}
 }
 
+// A failed turn in the terminal says so once, and the chat goes on.
+func TestChat_InteractiveErrorOnce(t *testing.T) {
+	f := newFakeServe(t)
+	f.answer("POST /api/conversations", http.StatusCreated, `{"id":7,"model":"fake/m1"}`)
+	streamTurn(t, f, `{"type":"error","error":{"message":"model m1 is overloaded"}}`, `{"type":"done"}`)
+	c, err := newAPIClient(f.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, status bytes.Buffer
+	s := &chatSession{c: c, out: &out, status: &status, interactive: true}
+	lines := readLines(t.Context(), strings.NewReader("hi\n/exit\n"))
+	if err := s.run(t.Context(), lines, "fake/m1", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(status.String(), "model m1 is overloaded"); got != 1 {
+		t.Errorf("error printed %d times, want 1:\n%s", got, status.String())
+	}
+}
+
 // The same chat through a real serve: the contract of the routes, not of the fake.
 func TestChat_RealServe(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
