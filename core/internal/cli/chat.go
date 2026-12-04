@@ -152,11 +152,13 @@ func (s *chatSession) run(ctx context.Context, lines <-chan string, model, skill
 			s.mu.Lock()
 			s.cancelTurn = nil
 			s.mu.Unlock()
+			// Read before cancel below, which ends turnCtx after every turn.
+			interrupted := turnCtx.Err() != nil
 			cancel()
 			switch {
 			case ctx.Err() != nil:
 				return nil
-			case turnCtx.Err() != nil:
+			case interrupted:
 				fmt.Fprintln(s.status, s.dim("(stopped)"))
 			case err != nil:
 				fmt.Fprintln(s.status, "Error:", err)

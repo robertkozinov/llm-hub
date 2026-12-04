@@ -183,6 +183,10 @@ func TestChat_Interactive(t *testing.T) {
 	if !strings.Contains(out.String(), "It is secret.") {
 		t.Errorf("answer = %q", out.String())
 	}
+	// Only Ctrl+C stops a turn; a finished one must not say so.
+	if strings.Contains(status.String(), "(stopped)") {
+		t.Errorf("a finished turn is reported as stopped:\n%s", status.String())
+	}
 }
 
 // The same chat through a real serve: the contract of the routes, not of the fake.
