@@ -14,10 +14,17 @@ type sink struct {
 	got     []store.LogEntry
 	batches int
 	block   chan struct{} // if not nil, insert waits for it
+	entered chan struct{} // if not nil, insert signals it on entry
 	err     error
 }
 
 func (s *sink) insert(_ context.Context, es []store.LogEntry) error {
+	if s.entered != nil {
+		select {
+		case s.entered <- struct{}{}:
+		default:
+		}
+	}
 	if s.block != nil {
 		<-s.block
 	}
@@ -49,12 +56,12 @@ func TestWriter_CloseWritesEverything(t *testing.T) {
 }
 
 func TestWriter_FullQueueDrops(t *testing.T) {
-	s := &sink{block: make(chan struct{})}
+	s := &sink{block: make(chan struct{}), entered: make(chan struct{}, 1)}
 	w := Start(s.insert, 2, nil)
-	w.Add(store.LogEntry{}) // taken by the goroutine, which then blocks in insert
-	// Wait until the goroutine holds it, so the queue is empty again.
-	for len(w.ch) != 0 {
-	}
+	w.Add(store.LogEntry{})
+	// An empty queue is not enough: after taking an entry the goroutine still
+	// gathers whatever arrives into the same batch. Wait until it is inside insert.
+	<-s.entered
 	for range 5 {
 		w.Add(store.LogEntry{})
 	}
