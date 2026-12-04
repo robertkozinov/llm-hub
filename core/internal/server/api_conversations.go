@@ -204,6 +204,8 @@ func (s *Server) storeError(w http.ResponseWriter, op string, err error) {
 		writeError(w, notFoundError("conversation_not_found", err.Error()))
 	case errors.Is(err, store.ErrSkillNotFound):
 		writeError(w, notFoundError("skill_not_found", err.Error()))
+	case errors.Is(err, store.ErrToolCallNotFound):
+		writeError(w, notFoundError("tool_call_not_found", err.Error()))
 	case errors.Is(err, store.ErrUnknownProvider):
 		writeError(w, notFoundError("model_not_found", err.Error()))
 	case errors.Is(err, store.ErrSkillNameTaken):

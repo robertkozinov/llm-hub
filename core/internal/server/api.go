@@ -1,9 +1,6 @@
 package server
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
 	"net/http"
 	"os"
 
@@ -36,20 +33,12 @@ func (s *Server) routeAPI(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/skills", s.addSkill)
 	mux.HandleFunc("PATCH /api/skills/{id}", s.updateSkill)
 	mux.HandleFunc("DELETE /api/skills/{id}", s.deleteSkill)
+	mux.HandleFunc("POST /api/conversations/{id}/messages", s.postMessage)
+	mux.HandleFunc("POST /api/tool-calls/{id}/decision", s.decideToolCall)
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) *llm.APIError {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAPIBodyBytes))
-	dec.DisallowUnknownFields() // our own clients: a typo in a field name should fail loudly
-	if err := dec.Decode(v); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			return &llm.APIError{HTTPStatus: http.StatusRequestEntityTooLarge, Message: "request body is too large",
-				Type: "invalid_request_error", Code: "request_too_large"}
-		}
-		return badRequest("invalid_json", fmt.Sprintf("invalid JSON body: %v", err))
-	}
-	return nil
+	return readJSONLimit(w, r, v, maxAPIBodyBytes)
 }
 
 type statusResponse struct {

@@ -42,6 +42,11 @@ const (
 	// max_tokens for Anthropic when neither the client nor the catalog gives one: the API requires it.
 	AnthropicMaxTokens = 4096
 
+	// Tool calls the agent loop makes for one user message (decision 8).
+	AgentToolCallLimit = 20
+	// How long a tool call with the ask permission waits for the user (decision 7).
+	AgentApprovalTimeout = 5 * time.Minute
+
 	CatalogDownloadTimeout = 30 * time.Second
 	CatalogMaxBytes        = 32 << 20
 )

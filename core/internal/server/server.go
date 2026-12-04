@@ -10,10 +10,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/robertkozinov/llm-hub/core/internal/agent"
 	"github.com/robertkozinov/llm-hub/core/internal/catalog"
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
@@ -36,10 +38,15 @@ type Deps struct {
 	// UpdateCatalog fetches a fresh catalog for models sync; nil: no update.
 	UpdateCatalog func(context.Context) (*catalog.Catalog, error)
 
+	// Tools runs MCP tools for the agent loop; nil: tool calls fail, the chat still works.
+	Tools agent.ToolCaller
+
 	// Zero means the value from package defaults.
 	MaxBodyBytes      int64
 	KeepAliveInterval time.Duration
 	LogQueue          int // entries of the request log waiting for the database
+	ToolCallLimit     int
+	ApprovalTimeout   time.Duration
 }
 
 // Server is the only writer of the keychain and the database (ADR 11). Requests read
@@ -52,12 +59,14 @@ type Server struct {
 	writeMu sync.Mutex // one change of the store and its snapshot at a time
 	catalog atomic.Pointer[catalog.Catalog]
 
-	log *reqlog.Writer
+	log       *reqlog.Writer
+	agent     *agent.Runner
+	approvals *agent.Approvals
 	// stopCtx is cancelled by StopRequests: requests still running end with
 	// gateway_shutting_down instead of being cut without a word.
 	stopCtx context.Context
 	stop    context.CancelFunc
-	active  sync.WaitGroup // running /v1/chat/completions requests
+	active  sync.WaitGroup // running /v1/chat/completions requests and agent turns
 }
 
 // New builds the first snapshot: it reads every provider key from the keychain.
@@ -81,6 +90,9 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 	}
 	s.stopCtx, s.stop = context.WithCancel(context.Background())
 	s.log = reqlog.Start(d.DB.AddLog, d.LogQueue, d.Logger)
+	s.approvals = agent.NewApprovals()
+	s.agent = &agent.Runner{DB: d.DB, Model: agentModel{s}, Tools: d.Tools, Approvals: s.approvals, Logger: d.Logger,
+		ToolCallLimit: d.ToolCallLimit, ApprovalTimeout: d.ApprovalTimeout, CanCallTools: s.canCallTools}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/chat/completions", s.chat)
@@ -92,6 +104,12 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 
 	s.handler = s.logRequests(s.auth(mux))
 	return s, nil
+}
+
+func (s *Server) canCallTools(model string) bool {
+	code, name, _ := strings.Cut(model, "/")
+	info, ok := s.catalog.Load().Lookup(code, name)
+	return ok && info.ToolCall != nil && *info.ToolCall
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

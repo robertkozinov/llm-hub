@@ -223,19 +223,6 @@ func (d *DB) DeleteMessage(ctx context.Context, id int64) error {
 	return err
 }
 
-// ModelToolCall says whether the catalog knows the model can call tools. Unknown is false.
-func (d *DB) ModelToolCall(ctx context.Context, model string) (bool, error) {
-	code, name, _ := strings.Cut(model, "/")
-	var ok bool
-	err := d.db.QueryRowContext(ctx, `
-		SELECT coalesce(m.tool_call, 0) FROM model m JOIN provider p ON p.id = m.provider_id
-		WHERE p.code = ? AND m.model_name = ?`, code, name).Scan(&ok)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	return ok, err
-}
-
 // modelID finds the model of "<provider>/<model>". A model the provider has not listed
 // yet (no models sync, a local model) gets a row marked unavailable: the conversation
 // needs one, and a later sync fills it in.
