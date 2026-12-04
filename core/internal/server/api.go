@@ -29,7 +29,11 @@ func (s *Server) routeAPI(mux *http.ServeMux) {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) *llm.APIError {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAPIBodyBytes))
+	return readJSONLimit(w, r, v, maxAPIBodyBytes)
+}
+
+func readJSONLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) *llm.APIError {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields() // our own clients: a typo in a field name should fail loudly
 	if err := dec.Decode(v); err != nil {
 		var tooBig *http.MaxBytesError
