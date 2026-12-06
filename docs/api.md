@@ -7,7 +7,7 @@
 ## Содержание
 1. [Общее](#1-общее)
 2. [Шлюз `/v1`](#2-шлюз-v1)
-3. [`/api` — провайдеры, пароли, модели, журнал](#3-api--провайдеры-пароли-модели-журнал)
+3. [`/api` — провайдеры, пароли, модели, журнал, настройки](#3-api--провайдеры-пароли-модели-журнал-настройки)
 4. [`/api` — MCP и локальные модели](#4-api--mcp-и-локальные-модели)
 5. [`/api` — чаты, навыки, агентный цикл](#5-api--чаты-навыки-агентный-цикл)
 6. [`/internal` — для сервиса интеграций](#6-internal--для-сервиса-интеграций)
@@ -101,7 +101,7 @@
 
 ---
 
-## 3. `/api` — провайдеры, пароли, модели, журнал
+## 3. `/api` — провайдеры, пароли, модели, журнал, настройки
 
 Для CLI и GUI. Только служебный пароль.
 
@@ -237,16 +237,49 @@
   "cost_usd": 0.775, "unpriced_requests": 0, "avg_latency_ms": 2800
 }]}
 ```
-`cost_usd` — сумма известных стоимостей; `unpriced_requests` — запросы, у которых цены нет и которые в сумму не вошли.
+`cost_usd` — сумма известных стоимостей; `unpriced_requests` — запросы, у которых цены нет и которые в сумму не вошли. Если `unpriced_requests == requests`, цена не известна ни у одного запроса: `cost_usd` тогда 0, но это «неизвестно», а не «бесплатно» (`llmhub log --by` показывает `-`).
 
 Ошибка: 400 `invalid_parameter`.
+
+### Настройки
+Значения, которые пользователь поменял сам (ADR 11). Незаданная настройка — значение по умолчанию из кода. Ключи — только эти:
+
+| Ключ | По умолчанию | Применяется |
+|---|---|---|
+| `integrations.command` | — (сервис не запускается) | после перезапуска `serve` |
+| `serve.shutdown_timeout` | `5s` | после перезапуска `serve` |
+| `cloud.first_byte_timeout`, `cloud.idle_timeout` | `5m0s`, `2m0s` | со следующего запроса |
+| `local.first_byte_timeout`, `local.idle_timeout` | `10m0s`, `5m0s` | со следующего запроса |
+
+Длительности — в форме Go (`90s`, `5m`, `1h30m`), только положительные. Таймауты провайдеров — общие для типа (облачный, локальный); свой таймаут провайдера важнее.
+
+#### `GET /api/settings`
+Все ключи по порядку таблицы:
+```json
+{"data": [
+  {"key": "integrations.command", "value": "uv run llmhub-integrations", "default": null, "restart_required": true},
+  {"key": "cloud.idle_timeout", "value": null, "default": "2m0s", "restart_required": false}
+]}
+```
+`value: null` — не задана; `default: null` — значения по умолчанию нет (функция выключена); `restart_required` — настройку `serve` читает только при запуске.
+
+#### `PUT /api/settings/{key}`
+```json
+{"value": "10m"}
+```
+Ответ 200 — настройка в том же виде, что в списке. Пробелы по краям обрезаются. Ошибка: 400 `invalid_parameter` — неизвестный ключ, пустое или отсутствующее `value`, длительность, которая не разбирается или не больше нуля.
+
+#### `DELETE /api/settings/{key}`
+Вернуть значение по умолчанию. Ответ 200 — настройка с `value: null`; незаданную удалять можно. Ошибка: 400 `invalid_parameter` — неизвестный ключ.
+
+Сервис интеграций при смене `integrations.command` не перезапускается: новая команда действует со следующего запуска `serve`.
 
 ---
 
 ## 4. `/api` — MCP и локальные модели
 
 GUI ходит только в ядро; к сервису интеграций обращается ядро (ADR 13). Ошибки вызовов сервиса одинаковы во всех маршрутах раздела:
-- сервис не запущен или не отвечает (в том числе `integrations.command` не задана) — 503 `integrations_unavailable`;
+- сервис не запущен или не отвечает (в том числе `integrations.command` не задана, см. «Настройки» в разделе 3) — 503 `integrations_unavailable`;
 - не ответил вовремя (раздел 7) — 504 `integrations_timeout`;
 - ответил ошибкой в формате OpenAI — она уходит клиенту как есть, с его статусом и `code`;
 - ответил ошибкой в другом виде или сломанным JSON — 502 `integrations_error`, начало его ответа в `message`.
@@ -286,7 +319,7 @@ GUI ходит только в ядро; к сервису интеграций 
 ```
 - `catalog_entry` — `registry_name` из каталога или `null`, если добавлен вручную.
 - `transport`: `stdio` | `http`. Для `stdio` `command_or_url` — командная строка, её запускает сервис; для `http` — URL `http(s)://…`.
-- `status`: `running` | `stopped` | `error`; `last_error` — текст причины только при `error`, иначе `null`. Статус ставит ядро по ответу на `connect` и сервис через `PATCH /internal/mcp/servers/{name}`.
+- `status`: `running` | `stopped` | `error`; `last_error` — текст причины только при `error`, иначе `null`. Статус ставит ядро по ответу на `connect` и сервис через `PATCH /internal/mcp/servers/{name}`. При запуске `serve` все серверы становятся `stopped` (и `last_error` — `null`): статусы прошлого запуска относятся к процессам, которых уже нет.
 - `tools` — число доступных инструментов; сами инструменты — в `GET /api/mcp/servers/{name}/tools`.
 - Имён переменных env в объекте нет.
 
@@ -443,17 +476,29 @@ GUI ходит только в ядро; к сервису интеграций 
      "message": {"role": "assistant", "content": null, "reasoning_details": [ … ],
                  "tool_calls": [{"id": "call_1", "type": "function",
                                  "function": {"name": "github__create_issue", "arguments": "{\"title\":\"…\"}"}}]},
+     "mcp_calls": [{"id": 55, "tool_call_id": "call_1", "server": "github", "tool": "create_issue",
+                    "arguments": {"title": "…"}, "status": "ok", "decision": "once",
+                    "result": [{"type": "text", "text": "Issue #12 created"}], "created_at": "…"}],
      "created_at": "…"},
     {"id": 103, "role": "tool",
      "message": {"role": "tool", "tool_call_id": "call_1", "content": "Issue #12 created"}, "created_at": "…"},
     {"id": 104, "role": "assistant", "message": {"role": "assistant", "content": "Готово: issue #12."},
-     "created_at": "…"}
+     "mcp_calls": [], "created_at": "…"}
   ]
 }
 ```
 - `message` — сообщение OpenAI целиком, со всеми полями провайдера (`reasoning_details`, `provider_content`, подписи). `role` снаружи дублирует `message.role`.
 - `message.content` у `role: "tool"` — текст, который получила модель (текстовые части результата через перевод строки, остальные — JSON).
-- Журнала вызовов MCP (`server`, `tool`, решение, статус) в ответе нет: его видно только в событиях потока. Имя инструмента в `tool_calls` — то, что видит модель (`<server>__<tool>`).
+- `mcp_calls` — журнал вызовов MCP, которые сделало это сообщение, по порядку; есть только у `role: "assistant"` (пустой массив, если вызовов не было). По нему GUI после перезагрузки показывает решения и результаты:
+  - `id` — номер вызова в ядре, тот же, что `tool_call_id` в событиях потока и `{id}` в `POST /api/tool-calls/{id}/decision`;
+  - `tool_call_id` — id вызова от модели (`call_…`), как в `message.tool_calls[].id`; `null`, если модель его не дала;
+  - `server`, `tool` — настоящие имена (у скрытого сервера и пропавшего инструмента тоже);
+  - `arguments` — как в событии `tool_call`: JSON-объект или строка, если модель прислала невалидный JSON;
+  - `status` — как в `tool_result`, плюс `pending`, пока вызов ждёт решения или выполняется;
+  - `decision` — `once` | `always` | `deny` от пользователя, `auto` — решило разрешение `allow` или `deny`, `null` — никто не решил (`timeout`, клиент ушёл);
+  - `result` — массив content из MCP, как в `tool_result`; `null`, пока `pending`.
+  Вызовы инструментов, которых нет (`Unknown tool`), вызовы сверх лимита и после остановки хода в журнал не попадают, как и в события.
+- Имя инструмента в `tool_calls` — то, что видит модель (`<server>__<tool>`).
 - Навык в сообщениях не хранится: его текст подставляется системным сообщением при каждом запросе к модели.
 
 Ошибка: 404 `conversation_not_found`.
@@ -601,11 +646,11 @@ data: {"type":"done"}
  "status": "downloading", "progress": 0.42, "size_bytes": 2019373888, "error": null}
 ```
 - `hf_repo`, `ollama_name`, `status` обязательны; `progress` — 0…1; `quantization`, `progress`, `size_bytes`, `error` необязательны.
-- Upsert по `(hf_repo, quantization)`: строку заводит `POST /api/local-models`, но отчёт о модели, которой нет, тоже её заведёт. `ollama_name` — тот, что пришёл в `POST /local/models/pull`.
+- Обновляет строку по `(hf_repo, quantization)`; строку заводит только `POST /api/local-models`. Отчёт о модели, которой нет (пользователь удалил её во время загрузки), — 404 `local_model_not_found`, строка не создаётся; сервис такой ответ просто принимает к сведению. `ollama_name` — тот, что пришёл в `POST /local/models/pull`.
 - Отчёт без `progress` или `size_bytes` оставляет прежние значения. `error` сохраняется только со `status: "error"`.
 - На `ready` ядро делает модель `ollama/<ollama_name>` доступной и в фоне обновляет список моделей локальных провайдеров (как `models/sync`).
 
-Ошибка: 400 `invalid_parameter` (`hf_repo`, `ollama_name`, `status`, `progress`).
+Ошибки: 400 `invalid_parameter` (`hf_repo`, `ollama_name`, `status`, `progress`); 404 `local_model_not_found`.
 
 ---
 
@@ -614,7 +659,7 @@ data: {"type":"done"}
 Пишет Артём; вызывает ядро. Python-сервис, слушает только `127.0.0.1:4100`.
 
 ### Запуск
-- Ядро запускает сервис дочерним процессом при `llmhub serve`: `/bin/sh -c "<integrations.command>"` (настройка в БД ядра), в своей группе процессов. Не задана — не запускает, и маршруты раздела 4, которым нужен сервис, отвечают 503 `integrations_unavailable`.
+- Ядро запускает сервис дочерним процессом при `llmhub serve`: `/bin/sh -c "<integrations.command>"` (настройка ядра: `llmhub settings set integrations.command "…"` или `PUT /api/settings/integrations.command`; действует со следующего запуска `serve`), в своей группе процессов. Не задана — не запускает, и маршруты раздела 4, которым нужен сервис, отвечают 503 `integrations_unavailable`.
 - Окружение — как у `serve`, плюс `LLMHUB_URL` (адрес ядра, `http://127.0.0.1:4000`) и `LLMHUB_TOKEN` (служебный пароль этого запуска `serve`).
 - stdout и stderr сервиса построчно пишутся в лог `serve`.
 - Сервис завершился — перезапуск через 2 с. Если он проработал меньше 30 с, пауза удваивается (2, 4, 8… до 1 минуты); после долгой работы — снова 2 с.
@@ -704,7 +749,7 @@ GUI держит словарь по этим кодам (ADR 10). Новый к
 | `method_not_allowed` | 405 | `/v1` | неверный метод |
 | `invalid_json` | 400 | везде | тело не JSON или в нём неизвестное поле (`/api`, `/internal`) |
 | `request_too_large` | 413 | везде | тело больше предела |
-| `invalid_parameter` | 400 | `/api`, `/internal` | неверное поле тела (`param` — его имя) или параметр запроса |
+| `invalid_parameter` | 400 | `/api`, `/internal` | неверное поле тела (`param` — его имя), параметр запроса или неизвестный ключ настройки |
 | `internal_error` | 500 | везде; событие чата | сбой ядра, подробности в логе `serve` |
 | `invalid_model` | 400 | `/v1`, `/api/conversations` | `model` не в форме `<провайдер>/<модель>` |
 | `model_not_found` | 404 | `/v1`, `/api/conversations`; событие чата | нет провайдера с таким кодом или в `model` нет `/` |
@@ -740,7 +785,7 @@ GUI держит словарь по этим кодам (ADR 10). Новый к
 | `mcp_server_disabled` | 409 | `/api/mcp/servers/{name}/sync` | сервер выключен |
 | `mcp_tool_not_found` | 404 | `/api/mcp/.../tools` | нет такого инструмента |
 | `invalid_permission` | 400 | `/api/mcp/.../tools` | разрешение не `ask`, `allow` или `deny` |
-| `local_model_not_found` | 404 | `/api/local-models` | нет такой локальной модели |
+| `local_model_not_found` | 404 | `/api/local-models`, `/internal/local-models/status` | нет такой локальной модели (в отчёте сервиса — её удалили во время загрузки) |
 | `conversation_not_found` | 404 | `/api/conversations` | нет такого чата |
 | `conversation_busy` | 409 | `/api/conversations/{id}/messages` | в чате уже идёт ход |
 | `skill_not_found` | 404 | `/api/skills`, `/api/conversations` | нет такого навыка |
