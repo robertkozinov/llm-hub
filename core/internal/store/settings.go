@@ -39,15 +39,31 @@ func (d *DB) DurationSetting(ctx context.Context, key string) (time.Duration, bo
 	if err != nil || !ok {
 		return 0, false, err
 	}
-	dur, err := time.ParseDuration(v)
-	if err != nil || dur <= 0 {
-		return 0, false, fmt.Errorf("setting %s = %q: want a positive duration like 90s or 5m", key, v)
+	dur, err := ParseDuration(v)
+	if err != nil {
+		return 0, false, fmt.Errorf("setting %s = %q: %w", key, v, err)
 	}
 	return dur, true, nil
+}
+
+// ParseDuration is the rule for a duration setting, checked again when it is read
+// because the row may have been written by hand.
+func ParseDuration(v string) (time.Duration, error) {
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return 0, errors.New("want a positive duration like 90s or 5m")
+	}
+	return d, nil
 }
 
 func (d *DB) SetSetting(ctx context.Context, key, value string) error {
 	_, err := d.db.ExecContext(ctx, `INSERT INTO setting (key, value) VALUES (?, ?)
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
+}
+
+// DeleteSetting brings back the default; a key that is not set is not an error.
+func (d *DB) DeleteSetting(ctx context.Context, key string) error {
+	_, err := d.db.ExecContext(ctx, `DELETE FROM setting WHERE key = ?`, key)
 	return err
 }

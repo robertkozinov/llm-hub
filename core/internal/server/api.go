@@ -23,6 +23,9 @@ func (s *Server) routeAPI(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/models/sync", s.syncModels)
 	mux.HandleFunc("GET /api/log", s.listLog)
 	mux.HandleFunc("GET /api/log/summary", s.logSummary)
+	mux.HandleFunc("GET /api/settings", s.listSettings)
+	mux.HandleFunc("PUT /api/settings/{key}", s.setSetting)
+	mux.HandleFunc("DELETE /api/settings/{key}", s.unsetSetting)
 
 	mux.HandleFunc("GET /api/conversations", s.listConversations)
 	mux.HandleFunc("POST /api/conversations", s.addConversation)
