@@ -438,3 +438,32 @@ func TestServe_StartsIntegrations(t *testing.T) {
 		t.Errorf("runServe = %v", err)
 	}
 }
+
+// Statuses left by the last run describe processes that are gone: the integrations
+// service starts with nothing connected.
+func TestServe_ResetsMCPStatuses(t *testing.T) {
+	up := httptest.NewServer(modelsUpstream())
+	t.Cleanup(up.Close)
+	dir, keys := newDataDir(t, up.URL)
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(dir, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, status := range map[string]string{"fs": store.MCPRunning, "gh": store.MCPError} {
+		if err := db.AddMCPServer(ctx, store.MCPServer{Name: name, Transport: "stdio", CommandOrURL: "npx " + name}); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.SetMCPServerStatus(ctx, name, status, "old failure"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	start(t, serveOptions{DataDir: dir, Secrets: keys})
+	out, err := llmhub(t, dir, "", "mcp", "servers")
+	if err != nil || strings.Contains(out, "running") || strings.Contains(out, "error") ||
+		strings.Contains(out, "old failure") || strings.Count(out, "stopped") != 2 {
+		t.Errorf("mcp servers after start: %v\n%s", err, out)
+	}
+}

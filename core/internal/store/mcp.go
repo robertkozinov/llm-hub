@@ -225,6 +225,14 @@ func (d *DB) SetMCPServerEnabled(ctx context.Context, name string, enabled bool)
 		`UPDATE mcp_server SET is_enabled = ? WHERE name = ? AND hidden = 0`, enabled, name)
 }
 
+// ResetMCPServerStatuses runs when serve starts: statuses and errors of the last run
+// describe processes that are gone, and the new integrations service has nothing connected.
+func (d *DB) ResetMCPServerStatuses(ctx context.Context) error {
+	_, err := d.db.ExecContext(ctx, `UPDATE mcp_server SET status = 'stopped', last_error = NULL
+		WHERE status != 'stopped' OR last_error IS NOT NULL`)
+	return err
+}
+
 // SetMCPServerStatus records what the integrations service says about a server.
 // lastError is kept only with the error status.
 func (d *DB) SetMCPServerStatus(ctx context.Context, name, status, lastError string) error {

@@ -84,6 +84,9 @@ func runServe(ctx context.Context, opts serveOptions, out io.Writer) error {
 	if err := db.SyncBuiltin(ctx, provider.Builtin); err != nil {
 		return err
 	}
+	if err := db.ResetMCPServerStatuses(ctx); err != nil {
+		return err
+	}
 	shutdownTimeout := opts.ShutdownTimeout
 	if shutdownTimeout == 0 {
 		shutdownTimeout = durationSetting(ctx, db, store.SettingShutdownTimeout, defaults.ShutdownTimeout, out)
