@@ -28,24 +28,26 @@ type LocalModel struct {
 	Error        string
 }
 
-// ReportLocalModel records a status from the integrations service: it upserts the
-// local model by (hf_repo, quantization) and the model row of the Ollama provider
-// it points at. The model row is available only once the download is ready.
+// ReportLocalModel records a status from the integrations service: it updates the
+// local model by (hf_repo, quantization) and upserts the model row of the Ollama
+// provider it points at. The model row is available only once the download is ready.
+// An unknown local model is ErrNotFound.
 func (d *DB) ReportLocalModel(ctx context.Context, m LocalModel) error {
 	if m.Status != LocalError {
 		m.Error = ""
 	}
 	return d.inTx(ctx, func(tx *sql.Tx) error {
-		modelID, err := upsertOllamaModel(ctx, tx, m.OllamaName, m.Status == LocalReady)
+		// The row is made by StartLocalModel; none means the user deleted the model
+		// while it was downloading, and a late report must not bring it back.
+		id, err := localModelID(ctx, tx, m.HFRepo, m.Quantization)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("local model %s: %w", m.HFRepo, ErrNotFound)
+		}
 		if err != nil {
 			return err
 		}
-		id, err := localModelID(ctx, tx, m.HFRepo, m.Quantization)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			_, err = insertLocalModel(ctx, tx, modelID, m)
-			return err
-		case err != nil:
+		modelID, err := upsertOllamaModel(ctx, tx, m.OllamaName, m.Status == LocalReady)
+		if err != nil {
 			return err
 		}
 		// A report without size or progress keeps what the last one said.

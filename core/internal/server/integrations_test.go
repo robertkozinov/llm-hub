@@ -404,6 +404,12 @@ func TestLocalModels(t *testing.T) {
 		resp, body := g.call(t, "DELETE", path, "")
 		wantError(t, resp, body, http.StatusNotFound, "local_model_not_found")
 	}
+
+	// The download finishes after the user deleted it: the report must not bring it back.
+	resp, body := g.call(t, "POST", "/internal/local-models/status",
+		`{"hf_repo":"org/m","quantization":"Q4_K_M","ollama_name":"hf.co/org/m:Q4_K_M","status":"ready","progress":1}`)
+	wantError(t, resp, body, http.StatusNotFound, "local_model_not_found")
+	jsonEqual(t, []byte(`{"data":[]}`), g.mustCall(t, "GET", "/api/local-models", "", http.StatusOK))
 }
 
 func TestPullLocalModel_Errors(t *testing.T) {

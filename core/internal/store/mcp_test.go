@@ -185,6 +185,13 @@ func TestReportLocalModel(t *testing.T) {
 	}
 	size := int64(100)
 	half, done := 0.5, 1.0
+	unknown := LocalModel{HFRepo: "org/repo", Quantization: "Q4_K_M", OllamaName: "hf.co/org/repo:Q4_K_M", Status: LocalReady}
+	if err := db.ReportLocalModel(ctx, unknown); !errors.Is(err, ErrNotFound) {
+		t.Errorf("report of a model nobody asked for: %v, want ErrNotFound", err)
+	}
+	if _, _, err := db.StartLocalModel(ctx, "org/repo", "Q4_K_M", "hf.co/org/repo:Q4_K_M"); err != nil {
+		t.Fatal(err)
+	}
 	report := func(m LocalModel) {
 		t.Helper()
 		m.HFRepo, m.Quantization, m.OllamaName = "org/repo", "Q4_K_M", "hf.co/org/repo:Q4_K_M"

@@ -195,6 +195,11 @@ func (s *Server) localModelStatus(w http.ResponseWriter, r *http.Request) {
 		SizeBytes:    req.SizeBytes,
 		Error:        req.Error,
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, notFoundError("local_model_not_found",
+			"no local model %s %s: it was deleted, or never asked for", req.HFRepo, req.Quantization))
+		return
+	}
 	if err != nil {
 		s.internalError(w, "save local model status", fmt.Errorf("%s: %w", req.HFRepo, err))
 		return
