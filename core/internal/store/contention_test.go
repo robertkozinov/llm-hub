@@ -8,7 +8,9 @@ import (
 	"time"
 )
 
-// A model sync must not fail while the request log writes at the same time.
+// A model sync must not fail while the request log writes at the same time. The writer
+// pauses between batches, as the real one does: a writer that never lets go would starve
+// any other connection, whatever the lock mode.
 func TestSyncModelsWhileLogWrites(t *testing.T) {
 	ctx := context.Background()
 	db, err := Open(ctx, filepath.Join(t.TempDir(), "llmhub.db"))
@@ -29,6 +31,7 @@ func TestSyncModelsWhileLogWrites(t *testing.T) {
 			default:
 			}
 			db.AddLog(ctx, []LogEntry{{CreatedAt: time.Now(), Provider: "p", Model: "m"}})
+			time.Sleep(time.Millisecond)
 		}
 	})
 	defer func() { close(stop); wg.Wait() }()

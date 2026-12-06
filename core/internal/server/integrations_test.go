@@ -328,7 +328,8 @@ func TestRemoveMCPServer_HiddenWithHistory(t *testing.T) {
 	g.mustCall(t, "POST", "/api/mcp/servers", `{"name":"gh","transport":"stdio","command_or_url":"x"}`, http.StatusCreated)
 	g.mustCall(t, "PUT", "/internal/mcp/servers/gh/tools", `{"tools":[{"name":"a"}]}`, http.StatusNoContent)
 	// Chats are another block's tables: write the history by hand.
-	raw, err := sql.Open("sqlite", path)
+	// busy_timeout: the gateway may be writing the server's status in the background.
+	raw, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
