@@ -97,3 +97,51 @@ func (d *DB) ToolCallStatus(ctx context.Context, id int64) (string, error) {
 	}
 	return status, err
 }
+
+// ToolCall is a row of the tool call journal, for reading a conversation back.
+type ToolCall struct {
+	ID        int64
+	MessageID int64 // the assistant message that made the call
+	CallID    string
+	Server    string
+	Tool      string
+	Arguments string
+	Status    string
+	Decision  string
+	Result    json.RawMessage // nil while pending
+	CreatedAt time.Time
+}
+
+// ConversationToolCalls returns the calls of every message of the conversation in
+// the order they were made. Hidden servers and gone tools are kept: it is history.
+func (d *DB) ConversationToolCalls(ctx context.Context, conversationID int64) ([]ToolCall, error) {
+	rows, err := d.db.QueryContext(ctx, `
+		SELECT tc.id, tc.message_id, coalesce(tc.call_id, ''), s.name, t.name, coalesce(tc.arguments, ''),
+			tc.status, coalesce(tc.decision, ''), tc.result, tc.created_at
+		FROM tool_call tc
+		JOIN message m ON m.id = tc.message_id
+		JOIN mcp_tool t ON t.id = tc.tool_id
+		JOIN mcp_server s ON s.id = t.server_id
+		WHERE m.conversation_id = ?
+		ORDER BY tc.id`, conversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ToolCall
+	for rows.Next() {
+		var c ToolCall
+		var result *string
+		var created int64
+		if err := rows.Scan(&c.ID, &c.MessageID, &c.CallID, &c.Server, &c.Tool, &c.Arguments,
+			&c.Status, &c.Decision, &result, &created); err != nil {
+			return nil, err
+		}
+		if result != nil {
+			c.Result = json.RawMessage(*result)
+		}
+		c.CreatedAt = time.UnixMilli(created)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}

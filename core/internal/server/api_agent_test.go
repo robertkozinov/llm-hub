@@ -502,3 +502,64 @@ func TestAgent_ModelError(t *testing.T) {
 		return env.queryString(t, `SELECT error_code FROM request_log WHERE conversation_id = ?`, conv) == "model_not_found"
 	})
 }
+
+// After a reload the GUI rebuilds the turn from GET /api/conversations/{id}: each
+// assistant message carries the calls it made, with the id the stream events used.
+func TestAgent_ConversationHasMCPCalls(t *testing.T) {
+	tests := []struct {
+		name          string
+		args          string
+		wantArguments string
+		wantStatus    string
+		wantDecision  string
+		wantResult    string
+	}{
+		{"called", `{"x":1}`, `{"x":1}`, "ok", "auto", `[{"type":"text","text":"result"}]`},
+		{"broken arguments", `{"x":`, `"{\"x\":"`, "error", "auto",
+			`[{"type":"text","text":"The tool was not called: its arguments are not valid JSON."}]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := newAgentEnv(t, "allow", nil, toolReply("call_1", "srv__echo", tt.args), textReply("done"))
+			conv := env.newConversation(t, `{"model":"fake/m1"}`)
+			events := env.post(t, context.Background(), conv, `{"content":"use the tool"}`, nil)
+			if len(events) < 3 || events[2].str("type") != "tool_call" {
+				t.Fatalf("events: %s", types(events))
+			}
+
+			var got struct {
+				Messages []map[string]json.RawMessage `json:"messages"`
+			}
+			env.gw.callJSON(t, "GET", fmt.Sprintf("/api/conversations/%d", conv), "", http.StatusOK, &got)
+			var roles []string
+			for _, m := range got.Messages {
+				var role string
+				json.Unmarshal(m["role"], &role)
+				_, has := m["mcp_calls"]
+				roles = append(roles, fmt.Sprintf("%s:%v", role, has))
+			}
+			if fmt.Sprint(roles) != "[user:false assistant:true tool:false assistant:true]" {
+				t.Fatalf("messages (role:has mcp_calls) = %v", roles)
+			}
+			jsonEqual(t, []byte(`[]`), got.Messages[3]["mcp_calls"])
+
+			var calls []map[string]json.RawMessage
+			if err := json.Unmarshal(got.Messages[1]["mcp_calls"], &calls); err != nil || len(calls) != 1 {
+				t.Fatalf("mcp_calls = %s", got.Messages[1]["mcp_calls"])
+			}
+			c := calls[0]
+			jsonEqual(t, []byte(fmt.Sprint(events[2]["tool_call_id"])), c["id"])
+			jsonEqual(t, []byte(`"call_1"`), c["tool_call_id"])
+			jsonEqual(t, []byte(`"srv"`), c["server"])
+			jsonEqual(t, []byte(`"echo"`), c["tool"])
+			jsonEqual(t, []byte(tt.wantArguments), c["arguments"])
+			jsonEqual(t, []byte(`"`+tt.wantStatus+`"`), c["status"])
+			jsonEqual(t, []byte(`"`+tt.wantDecision+`"`), c["decision"])
+			jsonEqual(t, []byte(tt.wantResult), c["result"])
+			var created time.Time
+			if err := json.Unmarshal(c["created_at"], &created); err != nil || created.IsZero() {
+				t.Errorf("created_at = %s", c["created_at"])
+			}
+		})
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/robertkozinov/llm-hub/core/internal/agent"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/store"
 )
@@ -43,6 +44,37 @@ type messageView struct {
 	Role      string          `json:"role"`
 	Message   json.RawMessage `json:"message"` // the whole message in the OpenAI format
 	CreatedAt time.Time       `json:"created_at"`
+	// MCPCalls is on assistant messages only: the calls the message made, empty for none.
+	MCPCalls []mcpCallView `json:"mcp_calls,omitzero"`
+}
+
+// mcpCallView: id is the number the stream events call tool_call_id; tool_call_id is
+// the model's id of the call, as in message.tool_calls.
+type mcpCallView struct {
+	ID         int64           `json:"id"`
+	ToolCallID *string         `json:"tool_call_id"`
+	Server     string          `json:"server"`
+	Tool       string          `json:"tool"`
+	Arguments  json.RawMessage `json:"arguments"`
+	Status     string          `json:"status"`
+	Decision   *string         `json:"decision"`
+	Result     json.RawMessage `json:"result"` // MCP content; null while pending
+	CreatedAt  time.Time       `json:"created_at"`
+}
+
+func newMCPCallView(c store.ToolCall) mcpCallView {
+	v := mcpCallView{ID: c.ID, Server: c.Server, Tool: c.Tool, Status: c.Status,
+		Arguments: agent.EventArguments(c.Arguments), Result: c.Result, CreatedAt: c.CreatedAt.UTC()}
+	if c.CallID != "" {
+		v.ToolCallID = &c.CallID
+	}
+	if c.Decision != "" {
+		v.Decision = &c.Decision
+	}
+	if v.Result == nil {
+		v.Result = json.RawMessage("null")
+	}
+	return v
 }
 
 // listConversations: GET /api/conversations?limit=50&before=<id>, most recently updated
@@ -118,9 +150,22 @@ func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "read messages", err)
 		return
 	}
+	calls, err := s.DB.ConversationToolCalls(r.Context(), id)
+	if err != nil {
+		s.internalError(w, "read tool calls", err)
+		return
+	}
+	byMessage := map[int64][]mcpCallView{}
+	for _, c := range calls {
+		byMessage[c.MessageID] = append(byMessage[c.MessageID], newMCPCallView(c))
+	}
 	views := make([]messageView, len(msgs))
 	for i, m := range msgs {
 		views[i] = messageView{ID: m.ID, Role: m.Role, Message: m.Message, CreatedAt: m.CreatedAt.UTC()}
+		if m.Role == "assistant" {
+			// Not nil: omitzero keeps an empty list on an assistant message.
+			views[i].MCPCalls = append([]mcpCallView{}, byMessage[m.ID]...)
+		}
 	}
 	writeJSON(w, http.StatusOK, struct {
 		conversationView

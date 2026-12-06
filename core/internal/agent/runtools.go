@@ -71,10 +71,7 @@ func (t *turn) runTool(msgID int64, call llm.ToolCall) (stop bool, err error) {
 		args = "{}"
 	}
 	valid := json.Valid([]byte(args))
-	eventArgs := json.RawMessage(args)
-	if !valid {
-		eventArgs, _ = json.Marshal(args)
-	}
+	eventArgs := EventArguments(args)
 
 	id, err := t.DB.AddToolCall(t.store, msgID, tool.ID, call.ID, args)
 	if err != nil {
@@ -149,4 +146,14 @@ func (t *turn) askUser(ev ToolCallEvent) (Decision, error) {
 	ev.Type = EventApprovalRequired
 	t.emit(ev)
 	return t.Approvals.await(t.ctx, ev.ToolCallID, ch, cmp.Or(t.ApprovalTimeout, defaults.AgentApprovalTimeout))
+}
+
+// EventArguments is how clients see the arguments of a call, in events and in the
+// history: the JSON the model wrote, or a JSON string when it is not valid JSON.
+func EventArguments(args string) json.RawMessage {
+	if json.Valid([]byte(args)) {
+		return json.RawMessage(args)
+	}
+	quoted, _ := json.Marshal(args)
+	return quoted
 }
