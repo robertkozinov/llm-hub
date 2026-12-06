@@ -64,6 +64,10 @@ func dsn(path string) string {
 	q.Add("_pragma", "foreign_keys(1)")
 	q.Add("_pragma", "journal_mode(WAL)")
 	q.Add("_pragma", "busy_timeout(5000)")
+	// A transaction takes the write lock at BEGIN. A deferred one that reads first and
+	// writes later fails at once with SQLITE_BUSY when another connection (the request
+	// log writer) has written in between: busy_timeout does not cover that upgrade.
+	q.Add("_txlock", "immediate")
 	return "file:" + path + "?" + q.Encode()
 }
 
