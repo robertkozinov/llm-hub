@@ -3,6 +3,7 @@
 package gemini
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -240,7 +241,9 @@ func (cv *converter) response(r response, created int64, model string, chunk boo
 			}
 		}
 		switch {
-		case hasText:
+		// Gemini ends a stream with an empty text part next to finishReason; OpenAI sends
+		// an empty delta there, so an empty chunk text is no content at all.
+		case hasText && (!chunk || text.Len() > 0):
 			msg.Content = llm.Content{Text: convert.Ptr(text.String())}
 		case !chunk:
 			msg.Content = llm.Content{Null: true}
@@ -372,9 +375,15 @@ func thoughtSignature(tc llm.ToolCall) string {
 	return ec.Google.ThoughtSignature
 }
 
+// cmpRaw gives tool call arguments as OpenAI does: compact JSON. Gemini indents them,
+// and some clients compare argument strings.
 func cmpRaw(raw json.RawMessage) json.RawMessage {
 	if len(raw) == 0 {
 		return json.RawMessage("{}")
 	}
-	return raw
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, raw); err != nil {
+		return raw
+	}
+	return buf.Bytes()
 }

@@ -58,7 +58,21 @@ reply = client.chat.completions.create(
 print(reply.choices[0].message.content)
 ```
 
-Остальные команды: `llmhub status`, `llmhub keys list|remove`, `llmhub tokens list|remove`, `llmhub models list|sync`, `llmhub log` (последние запросы; `--by model|provider|client` — сводка: токены и стоимость). Данные лежат в `~/Library/Application Support/LLM Hub` (другую папку можно указать через `--data-dir`).
+Или прямо в терминале — `llmhub chat` (диалог сохраняется и виден в GUI; модель может вызывать инструменты MCP-серверов и спрашивает разрешения; `echo "…" | llmhub chat --model …` — один ответ без диалога):
+
+```bash
+llmhub chat --model ollama/llama3.2
+```
+
+MCP-серверы — `llmhub mcp servers|add|remove|enable|disable|sync|tools|allow|ask|deny|catalog`, локальные модели с Hugging Face через Ollama — `llmhub local list|search|pull|remove`.
+
+Настройки — `llmhub settings list|set <ключ> <значение>|unset <ключ>`: команда сервиса интеграций (`integrations.command`) и таймауты. Таймауты провайдеров действуют сразу, `integrations.command` и `serve.shutdown_timeout` — после перезапуска `llmhub serve`:
+
+```bash
+llmhub settings set integrations.command "uv run llmhub-integrations"
+```
+
+Остальные команды: `llmhub status`, `llmhub keys list|remove`, `llmhub tokens list|remove`, `llmhub models list|sync`, `llmhub log` (последние запросы; `--by model|provider|client` — сводка: токены и стоимость; `-` в стоимости — цена не известна ни у одного запроса, `*` — только у части). Данные лежат в `~/Library/Application Support/LLM Hub` (другую папку можно указать через `--data-dir`).
 
 ## Справочник моделей
 
