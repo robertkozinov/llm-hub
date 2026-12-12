@@ -1,0 +1,139 @@
+{
+  "servers": [
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.modelcontextprotocol/server-memory",
+        "description": "Persistent memory for an assistant, stored as a knowledge graph of entities and relations",
+        "title": "Memory",
+        "repository": {
+          "url": "https://github.com/modelcontextprotocol/servers",
+          "source": "github",
+          "subfolder": "src/memory"
+        },
+        "version": "2.2.2",
+        "packages": [
+          {
+            "registryType": "npm",
+            "identifier": "@modelcontextprotocol/server-memory",
+            "version": "2.2.2",
+            "transport": {
+              "type": "stdio"
+            }
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-11-27T09:58:21.94078Z",
+          "publishedAt": "2026-11-27T09:58:21.94078Z",
+          "updatedAt": "2026-11-27T09:58:21.94078Z",
+          "isLatest": false
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.modelcontextprotocol/server-memory",
+        "description": "Persistent memory for an assistant, stored as a knowledge graph of entities and relations",
+        "title": "Memory",
+        "repository": {
+          "url": "https://github.com/modelcontextprotocol/servers",
+          "source": "github",
+          "subfolder": "src/memory"
+        },
+        "version": "2.2.3",
+        "packages": [
+          {
+            "registryType": "npm",
+            "identifier": "@modelcontextprotocol/server-memory",
+            "version": "2.2.3",
+            "transport": {
+              "type": "stdio"
+            }
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-12-05T09:17:41.365253Z",
+          "publishedAt": "2026-12-05T09:17:41.365253Z",
+          "updatedAt": "2026-12-05T09:17:41.365253Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.modelcontextprotocol/server-time",
+        "description": "Current time lookup and conversion between IANA timezones",
+        "title": "Time",
+        "repository": {
+          "url": "https://github.com/modelcontextprotocol/servers",
+          "source": "github",
+          "subfolder": "src/time"
+        },
+        "version": "2026.11.27",
+        "packages": [
+          {
+            "registryType": "pypi",
+            "identifier": "mcp-server-time",
+            "version": "2026.11.27",
+            "transport": {
+              "type": "stdio"
+            }
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-11-27T09:58:22.456174Z",
+          "publishedAt": "2026-11-27T09:58:22.456174Z",
+          "updatedAt": "2026-11-27T09:58:22.456174Z",
+          "isLatest": false
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.modelcontextprotocol/server-time",
+        "description": "Current time lookup and conversion between IANA timezones",
+        "title": "Time",
+        "repository": {
+          "url": "https://github.com/modelcontextprotocol/servers",
+          "source": "github",
+          "subfolder": "src/time"
+        },
+        "version": "2026.12.5",
+        "packages": [
+          {
+            "registryType": "pypi",
+            "identifier": "mcp-server-time",
+            "version": "2026.12.5",
+            "transport": {
+              "type": "stdio"
+            }
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-12-05T09:12:05.605931Z",
+          "publishedAt": "2026-12-05T09:12:05.605931Z",
+          "updatedAt": "2026-12-05T09:12:05.605931Z",
+          "isLatest": true
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "count": 4
+  }
+}
