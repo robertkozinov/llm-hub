@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet, useNavigate } from "react-router";
 import { Icon } from "../ui/Icon";
+import { SheetHost } from "../ui/Sheet";
 import { Sidebar } from "./Sidebar";
 import { StatusBarProvider, StatusBarSlot } from "./StatusBar";
 import { ToolbarProvider, ToolbarSlot } from "./Toolbar";
@@ -12,6 +13,7 @@ import styles from "./Shell.module.css";
  */
 export function Shell() {
   const [sidebar, setSidebar] = useState(true);
+  const [windowEl, setWindowEl] = useState<HTMLDivElement | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -28,7 +30,11 @@ export function Shell() {
   return (
     <ToolbarProvider>
       <StatusBarProvider>
-        <div className={styles.window} data-sidebar={sidebar ? "shown" : "hidden"}>
+        <div
+          ref={setWindowEl}
+          className={styles.window}
+          data-sidebar={sidebar ? "shown" : "hidden"}
+        >
           <header className={styles.titlebar}>
             <div className={styles.trafficLights} />
             <button
@@ -42,15 +48,17 @@ export function Shell() {
             </button>
             <ToolbarSlot />
           </header>
-          <div className={styles.body}>
-            {sidebar && <Sidebar />}
-            <main className={styles.main}>
-              <div className={styles.screen}>
-                <Outlet />
-              </div>
-              <StatusBarSlot />
-            </main>
-          </div>
+          <SheetHost value={windowEl}>
+            <div className={styles.body}>
+              {sidebar && <Sidebar />}
+              <main className={styles.main}>
+                <div className={styles.screen}>
+                  <Outlet />
+                </div>
+                <StatusBarSlot />
+              </main>
+            </div>
+          </SheetHost>
         </div>
       </StatusBarProvider>
     </ToolbarProvider>

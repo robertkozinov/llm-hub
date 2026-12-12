@@ -10,7 +10,7 @@ import { Row } from "../../ui/Row";
 import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
 import { Toggle } from "../../ui/Toggle";
-import { ErrorLine } from "../models/common";
+import { ErrorLine } from "../../ui/ErrorLine";
 import { iconFor, toolsCount } from "./names";
 import styles from "./Mcp.module.css";
 

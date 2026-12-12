@@ -25,6 +25,11 @@ export async function stopGateway(): Promise<void> {
   await api<unknown>("/app/gateway/stop", { method: "POST", json: {} });
 }
 
+/** The Go side opens the address in the system browser: the window never navigates away. */
+export async function openUrl(url: string): Promise<void> {
+  await api<unknown>("/app/open-url", { method: "POST", json: { url } });
+}
+
 /** Switches the gateway and refreshes the app info, whichever way it went. */
 export function useGatewaySwitch() {
   const queryClient = useQueryClient();

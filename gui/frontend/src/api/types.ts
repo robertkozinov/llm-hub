@@ -386,14 +386,21 @@ export const ERROR_CODES = [
   "tool_call_not_found",
   "tool_call_not_pending",
   "tool_limit_reached",
-  // the integrations service (plan, task 0A)
+  // the integrations service (integrations/, passed on by the core as is)
   "mcp_server_start_failed",
   "mcp_connect_timeout",
+  "mcp_call_failed",
+  "mcp_call_timeout",
+  "service_stopping",
+  "runtime_unavailable",
+  "hf_unavailable",
+  "ollama_error",
   // the GUI's Go side and stream reader
   "core_not_running",
   "llmhub_not_found",
   "gateway_start_failed",
   "gateway_stop_failed",
+  "open_url_failed",
   "stream_interrupted",
   "web_session_required",
 ] as const;

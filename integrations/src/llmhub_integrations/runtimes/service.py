@@ -93,14 +93,6 @@ class OsSystem:
         return True
 
 
-class OllamaRuntime(Protocol):
-    """What local models need from Runtimes: RuntimesPort plus a lookup that never installs."""
-
-    async def ensure_ollama(self) -> str: ...
-
-    async def find_ollama(self, *, port_wait_s: float = 20.0) -> str | None: ...
-
-
 class Runtimes:
     """Ollama and Node.js, found on the machine or installed under data_dir on first need.
 

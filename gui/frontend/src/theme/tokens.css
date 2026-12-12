@@ -29,6 +29,8 @@
   --text-muted: light-dark(#8e9196, #646a71);
   --accent-soft: light-dark(#ece3f5, #2a2440); /* the selected menu item */
   --on-accent: light-dark(#ffffff, #0b0e14);
+  --skill: light-dark(#4cbf99, #95e6cb); /* the skill in the chat status line, fig06/fig07 */
+  --bg-code: light-dark(#ffffff, #0f131a); /* code blocks in the chat, fig06/fig07 */
   --scrim: light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.5));
   --shadow-sheet: 0 10px 30px rgb(0 0 0 / 0.25);
 

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { api, apiList } from "../../api/client";
+import { api, apiList, isUnavailable } from "../../api/client";
 import type { CatalogEntry, McpServer } from "../../api/types";
 import { ScreenToolbar } from "../../app/Toolbar";
 import { Button } from "../../ui/Button";
@@ -9,7 +9,9 @@ import { List } from "../../ui/List";
 import { Row } from "../../ui/Row";
 import { SearchField } from "../../ui/SearchField";
 import { Segmented } from "../../ui/Segmented";
-import { ErrorLine, IntegrationsBanner, isUnavailable, useDebounced } from "../models/common";
+import { ErrorLine } from "../../ui/ErrorLine";
+import { IntegrationsBanner } from "../../ui/IntegrationsBanner";
+import { useDebounced } from "../../ui/useDebounced";
 import { ConnectedServers, serversKey } from "./ConnectedServers";
 import { iconFor, packageLabel, shortName } from "./names";
 import { ServerSheet, type SheetMode } from "./ServerSheet";

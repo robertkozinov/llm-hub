@@ -3,8 +3,8 @@
 import { memo, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { openUrl } from "../../api/app";
 import { CodeBlock } from "./CodeBlock";
-import { openExternal } from "./openExternal";
 
 const WEB_URL = /^https?:\/\//i;
 
@@ -17,7 +17,7 @@ function ExternalLink({ href, children }: { href?: string; children?: ReactNode 
       title={url}
       onClick={(e) => {
         e.preventDefault();
-        if (url) void openExternal(url);
+        if (url) void openUrl(url);
       }}
       // A middle click would open the address inside the app's own WebView.
       onAuxClick={(e) => e.preventDefault()}

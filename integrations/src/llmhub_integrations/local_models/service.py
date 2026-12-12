@@ -9,7 +9,7 @@ from llmhub_integrations.errors import ApiError
 from llmhub_integrations.local_models import hf_search
 from llmhub_integrations.local_models.puller import Pull
 from llmhub_integrations.models import PullRequest, SearchHit
-from llmhub_integrations.runtimes.service import OllamaRuntime
+from llmhub_integrations.ports import RuntimesPort
 from llmhub_integrations.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -29,7 +29,7 @@ class LocalModels:
         settings: Settings,
         http: httpx.AsyncClient,
         core: CoreClient,
-        runtimes: OllamaRuntime,
+        runtimes: RuntimesPort,
         *,
         size_timeout_s: float = _SEARCH_SIZES_TIMEOUT_S,
     ) -> None:

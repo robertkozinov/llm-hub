@@ -11,7 +11,7 @@ import httpx
 from llmhub_integrations.core_client import CoreClient, CoreError
 from llmhub_integrations.errors import ApiError
 from llmhub_integrations.models import ModelStatus, PullRequest
-from llmhub_integrations.runtimes.service import OllamaRuntime
+from llmhub_integrations.ports import RuntimesPort
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ class Pull:
         *,
         http: httpx.AsyncClient,
         core: CoreClient,
-        runtimes: OllamaRuntime,
+        runtimes: RuntimesPort,
         min_interval_s: float,
     ) -> None:
         self.req = req

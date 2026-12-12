@@ -242,8 +242,6 @@ export function createChatCore(): { handlers: HttpHandler[] } {
       resolve(decision);
       return noContent();
     }),
-    // /app/open-url is the Go side's (task G2); the chat is its first user.
-    http.post("/app/open-url", () => noContent()),
   ];
   return { handlers };
 }

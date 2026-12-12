@@ -1,7 +1,7 @@
-/* Figure 10: 400 pt wide, from the bottom of the title bar, centred on the window. */
+/* Figure 10: 400 pt wide, from the bottom of the title bar, centred on the content area. */
 .backdrop {
   position: fixed;
-  inset: calc(var(--titlebar-h) + 1px) 0 0 var(--sheet-backdrop-left, 0);
+  inset: calc(var(--titlebar-h) + 1px) 0 0 var(--sheet-area-left, 0px);
   background: var(--scrim);
   z-index: 10;
 }
@@ -9,10 +9,10 @@
 .sheet {
   position: fixed;
   top: calc(var(--titlebar-h) + 1px);
-  left: 50%;
+  left: calc((100% + var(--sheet-area-left, 0px)) / 2);
   translate: -50% 0;
   width: 400px;
-  max-width: calc(100% - 40px);
+  max-width: calc(100% - var(--sheet-area-left, 0px) - 40px);
   padding: 20px 20px 20px;
   border: 1px solid var(--border);
   border-top: none;

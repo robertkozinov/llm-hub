@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
+import anyio
 import httpx
 from fastapi import FastAPI
 
@@ -15,7 +16,13 @@ from llmhub_integrations.mcp_catalog.router import router as catalog_router
 from llmhub_integrations.mcp_catalog.service import CatalogService
 from llmhub_integrations.mcp_servers.router import router as mcp_router
 from llmhub_integrations.mcp_servers.service import McpManager
-from llmhub_integrations.ports import CatalogPort, Closable, LocalModelsPort, McpPort
+from llmhub_integrations.ports import (
+    CatalogPort,
+    Closable,
+    LocalModelsPort,
+    McpPort,
+    RuntimesPort,
+)
 from llmhub_integrations.runtimes.service import Runtimes
 from llmhub_integrations.settings import Settings
 
@@ -31,7 +38,7 @@ class Deps:
     catalog: CatalogPort
     mcp: McpPort
     local_models: LocalModelsPort
-    runtimes: Closable
+    runtimes: RuntimesPort
 
 
 def create_app(deps: Deps) -> FastAPI:
@@ -57,15 +64,24 @@ def create_app(deps: Deps) -> FastAPI:
     return app
 
 
-# MCP servers go first: their processes must not outlive the service (api.md
-# section 7). One failing close does not keep the others running.
+# The core sends SIGKILL 5 s after SIGTERM, and uvicorn takes up to 1 s of that for
+# open requests. The MCP servers' SIGTERM -> SIGKILL alone takes up to ~3 s, so the
+# final pull statuses and the catalog close alongside it rather than after it.
+# Runtimes and the shared client go last: the others may still use them while closing.
 async def _close(deps: Deps) -> None:
-    for service in (deps.mcp, deps.local_models, deps.catalog, deps.runtimes):
-        try:
-            await service.aclose()
-        except Exception:
-            log.exception("closing %s failed", type(service).__name__)
+    async with anyio.create_task_group() as tg:
+        for service in (deps.mcp, deps.local_models, deps.catalog):
+            tg.start_soon(_close_one, service)
+    await _close_one(deps.runtimes)
     await deps.http.aclose()
+
+
+# One failing close does not keep the others running.
+async def _close_one(service: Closable) -> None:
+    try:
+        await service.aclose()
+    except Exception:
+        log.exception("closing %s failed", type(service).__name__)
 
 
 def build_deps(settings: Settings) -> Deps:

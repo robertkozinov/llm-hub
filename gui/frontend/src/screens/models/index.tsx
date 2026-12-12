@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useAppInfo } from "../../api/app";
-import { api, ApiError, apiList } from "../../api/client";
+import { api, ApiError, apiList, isUnavailable } from "../../api/client";
 import type { LocalModel, Model, NewLocalModel, SearchHit } from "../../api/types";
 import { ScreenToolbar } from "../../app/Toolbar";
 import { Button } from "../../ui/Button";
@@ -11,7 +11,9 @@ import { ProgressRing } from "../../ui/ProgressRing";
 import { Row } from "../../ui/Row";
 import { SearchField } from "../../ui/SearchField";
 import { Segmented } from "../../ui/Segmented";
-import { ErrorLine, IntegrationsBanner, isUnavailable, useDebounced } from "./common";
+import { ErrorLine } from "../../ui/ErrorLine";
+import { IntegrationsBanner } from "../../ui/IntegrationsBanner";
+import { useDebounced } from "../../ui/useDebounced";
 import {
   MODEL_MEMORY_SHARE,
   contextLabel,

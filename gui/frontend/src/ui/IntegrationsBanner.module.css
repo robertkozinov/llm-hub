@@ -10,12 +10,6 @@
   text-align: center;
 }
 
-.bannerIcon {
+.icon {
   color: var(--warning);
-}
-
-.error {
-  margin: 0 0 10px 4px;
-  color: var(--error);
-  font-size: var(--fs-caption);
 }

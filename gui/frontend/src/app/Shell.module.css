@@ -7,7 +7,7 @@
 }
 
 .window[data-sidebar="shown"] {
-  --sheet-backdrop-left: calc(var(--sidebar-w) + 1px);
+  --sheet-area-left: calc(var(--sidebar-w) + 1px);
 }
 
 .titlebar {
@@ -150,5 +150,5 @@
 
 .statusbar:not(:empty) {
   height: 32px;
-  padding-bottom: 8px;
+  padding-bottom: 20px;
 }

@@ -1,5 +1,6 @@
 from typing import Any
 
+import anyio
 import httpx
 import pytest
 from fastapi import HTTPException
@@ -8,7 +9,7 @@ from llmhub_integrations.app import Deps, build_deps, create_app
 from llmhub_integrations.errors import ApiError
 from llmhub_integrations.models import PullRequest, ServerConfig, ToolCallRequest
 from llmhub_integrations.settings import Settings
-from tests.fakes.fake_services import Calls, FakeCatalog, FakeLocalModels
+from tests.fakes.fake_services import Calls, FakeCatalog, FakeLocalModels, FakeMcp
 
 SERVER_CONFIG = {
     "transport": "stdio",
@@ -281,13 +282,58 @@ async def test_lifespan_starts_catalog_and_closes_everything(
         assert fake_catalog.started
         assert service_calls == []
 
-    # MCP servers first: their processes must not outlive the service.
-    assert service_calls == [
-        ("mcp.aclose",),
-        ("local_models.aclose",),
+    assert sorted(service_calls[:3]) == [
         ("catalog.aclose",),
-        ("runtimes.aclose",),
+        ("local_models.aclose",),
+        ("mcp.aclose",),
     ]
+    assert service_calls[3:] == [("runtimes.aclose",)]
+    assert deps.http.is_closed
+
+
+# The core sends SIGKILL 5 s after SIGTERM: the final pull statuses must not wait for
+# the MCP servers' own SIGTERM -> SIGKILL, and runtimes and the shared client go last.
+async def test_services_close_while_mcp_servers_stop(
+    deps: Deps,
+    fake_mcp: FakeMcp,
+    fake_local_models: FakeLocalModels,
+    fake_catalog: FakeCatalog,
+    service_calls: Calls,
+) -> None:
+    app = create_app(deps)
+    fake_mcp.close_hold = anyio.Event()
+
+    async def release_mcp_when_others_closed() -> None:
+        await fake_local_models.closed.wait()
+        await fake_catalog.closed.wait()
+        assert ("runtimes.aclose",) not in service_calls
+        assert not deps.http.is_closed
+        assert fake_mcp.close_hold is not None
+        fake_mcp.close_hold.set()
+
+    with anyio.fail_after(2):
+        async with anyio.create_task_group() as tg, app.router.lifespan_context(app):
+            tg.start_soon(release_mcp_when_others_closed)
+
+    assert service_calls[-1] == ("runtimes.aclose",)
+    assert deps.http.is_closed
+
+
+async def test_failing_close_does_not_keep_others_open(
+    deps: Deps, fake_mcp: FakeMcp, service_calls: Calls
+) -> None:
+    app = create_app(deps)
+    fake_mcp.close_error = RuntimeError("cannot stop")
+
+    async with app.router.lifespan_context(app):
+        pass
+
+    assert {call[0] for call in service_calls} == {
+        "mcp.aclose",
+        "local_models.aclose",
+        "catalog.aclose",
+        "runtimes.aclose",
+    }
     assert deps.http.is_closed
 
 

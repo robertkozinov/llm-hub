@@ -113,7 +113,7 @@ func Handler(deps Deps) http.Handler {
 			return
 		}
 		if !webURL(body.URL) {
-			writeParamError(w, "invalid_parameter", "url must be an absolute http or https address", "url")
+			apierr.WriteParam(w, http.StatusBadRequest, "invalid_parameter", "url must be an absolute http or https address", "url")
 			return
 		}
 		if err := deps.Browser.OpenURL(body.URL); err != nil {
@@ -138,15 +138,6 @@ func webURL(raw string) bool {
 	}
 	scheme := strings.ToLower(u.Scheme)
 	return scheme == "http" || scheme == "https"
-}
-
-// writeParamError is apierr.Write with the param of api.md, section 1.
-func writeParamError(w http.ResponseWriter, code, message, param string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusBadRequest)
-	json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{
-		"message": message, "type": "invalid_request_error", "code": code, "param": param,
-	}})
 }
 
 // desktopOnly: a browser tab must not be able to stop the gateway it is served through,

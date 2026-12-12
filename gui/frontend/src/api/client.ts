@@ -16,6 +16,14 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The integrations service is down: nothing on the models and MCP screens can work, so a
+ * banner takes the screen. Only for errors of queries; a failed action is an error line next to it.
+ */
+export function isUnavailable(...errors: unknown[]): boolean {
+  return errors.some((e) => e instanceof ApiError && e.code === "integrations_unavailable");
+}
+
 export type ApiInit = RequestInit & { json?: unknown };
 
 /** Absolute URL of a same-origin path; fetch outside a page (tests) has no base of its own. */

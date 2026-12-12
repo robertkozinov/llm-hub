@@ -40,6 +40,10 @@ class _Fake:
     name: ClassVar[str]
     calls: Calls
     error: Exception | None = None
+    # Set: aclose waits for it after recording the call, as a slow process shutdown would.
+    close_hold: anyio.Event | None = None
+    close_error: Exception | None = None
+    closed: anyio.Event = field(default_factory=anyio.Event)
 
     def _record(self, *call: Any) -> None:
         if self.error is not None:
@@ -48,6 +52,11 @@ class _Fake:
 
     async def aclose(self) -> None:
         self.calls.append((f"{self.name}.aclose",))
+        self.closed.set()
+        if self.close_hold is not None:
+            await self.close_hold.wait()
+        if self.close_error is not None:
+            raise self.close_error
 
 
 @dataclass
@@ -107,6 +116,10 @@ class FakeRuntimes(_Fake):
 
     async def ensure_ollama(self) -> str:
         self._record("runtimes.ensure_ollama")
+        return self.ollama_url
+
+    async def find_ollama(self, *, port_wait_s: float = 20.0) -> str | None:
+        self._record("runtimes.find_ollama")
         return self.ollama_url
 
     async def ensure_node(self) -> Path:
