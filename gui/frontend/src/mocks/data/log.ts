@@ -1,20 +1,27 @@
-// What figures 15 of the interim report show, as the core would return it.
+// What figure 15 of the interim report shows, as the core would return it: a week up to
+// Sunday 13 December 2026, 15:00 Moscow time (the e2e snapshot fixes the clock and zone there).
 // Screens are compared with the figures on this data: change it together with them.
 import type { LogEntry, LogSummaryRow } from "../../api/types";
 
+type Model = { provider: string; model: string; client: string; share: number };
+
+const MODELS: Model[] = [
+  { provider: "anthropic", model: "claude-sonnet-4-5", client: "gui", share: 120 },
+  { provider: "ollama", model: "qwen2.5-coder:7b", client: "cli", share: 92 },
+  { provider: "openai", model: "gpt-4o-mini", client: "api", share: 36 },
+];
+
 function logEntry(
   id: number,
-  time: string,
-  provider: string,
-  model: string,
-  client: string,
+  at: string,
+  { provider, model, client }: Model,
   tokens: [number, number] | null,
   latency_ms: number,
   status = 200,
 ): LogEntry {
   return {
     id,
-    created_at: `2026-12-12T${time}:00Z`,
+    created_at: at,
     provider,
     model,
     client,
@@ -29,12 +36,56 @@ function logEntry(
   };
 }
 
-/** Figure 15, newest first. */
-export const log: LogEntry[] = [
-  logEntry(981, "14:32", "anthropic", "claude-sonnet-4-5", "gui", [3000, 412], 1800),
-  logEntry(980, "14:28", "ollama", "qwen2.5-coder:7b", "cli", [1700, 280], 2400),
-  logEntry(979, "14:15", "openai", "gpt-4o-mini", "api", null, 300, 429),
+const [claude, qwen, gpt] = MODELS as [Model, Model, Model];
+
+/** The three rows the figure shows, newest first. */
+const shown: LogEntry[] = [
+  logEntry(1248, "2026-12-13T11:32:00Z", claude, [3000, 412], 1800),
+  logEntry(1247, "2026-12-13T11:28:00Z", qwen, [1700, 280], 2400),
+  logEntry(1246, "2026-12-13T11:15:00Z", gpt, null, 300, 429),
 ];
+
+/**
+ * The rest of the week, so that the bars come out as on the figure: requests per day from
+ * Monday 7 December to Sunday, 248 in all with the three above, models in the summary's shares.
+ */
+function week(): LogEntry[] {
+  const perDay = [38, 21, 52, 30, 65, 27, 12];
+  const total = perDay.reduce((a, b) => a + b, 0);
+  const all = MODELS.reduce((a, m) => a + m.share, 0);
+  const given = MODELS.map(() => 0);
+  const entries: LogEntry[] = [];
+  let k = 0;
+  perDay.forEach((count, day) => {
+    // Monday starts after 15:00 Moscow (a week back from the clock), Sunday ends before 14:15.
+    const from = day === 0 ? 12.5 : 6;
+    const to = day === 6 ? 11 : 19;
+    for (let i = 0; i < count; i++, k++) {
+      // The model furthest behind its share goes next: the mix stays even through the week.
+      const next = MODELS.map((m, j) => (m.share * (k + 1)) / all - (given[j] ?? 0));
+      const j = next.indexOf(Math.max(...next));
+      given[j] = (given[j] ?? 0) + 1;
+      const hours = from + ((to - from) * i) / count;
+      const at = new Date(Date.UTC(2026, 11, 7 + day, 0, Math.round(hours * 60)));
+      const failed = k === 40 || k === 150;
+      entries.push(
+        logEntry(
+          1000 + k,
+          at.toISOString(),
+          MODELS[j] as Model,
+          failed ? null : [800 + ((k * 137) % 3000), 100 + ((k * 53) % 600)],
+          failed ? 400 : 600 + ((k * 211) % 3000),
+          failed ? 429 : 200,
+        ),
+      );
+    }
+  });
+  if (entries.length !== total) throw new Error("the week is miscounted");
+  return entries.reverse();
+}
+
+/** Newest first, as the core lists it. */
+export const log: LogEntry[] = [...shown, ...week()];
 
 export const logSummary: LogSummaryRow[] = [
   {

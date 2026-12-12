@@ -1,0 +1,239 @@
+/* Grid of figure 15 in points: cards 68 high, chart box 118.5, table rows 36, gaps 13. */
+.screen {
+  --gap: 13px;
+  --pad: 14px;
+  --card-h: 68px;
+  --card-pad-top: 10px;
+  --stat-lh: 28px;
+  --chart-h: 118.5px;
+  --chart-pad-top: 9px;
+  --bar-gap: 14px;
+  --bar-max-h: 80px;
+  --bar-radius: 2px;
+  --label-gap: 4px;
+  --head-h: 35px;
+  --time-w: 86px;
+  --num-w: 82px;
+  --latency-w: 72px;
+  --code-w: 58px;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--content-pad-top) var(--content-pad-x);
+}
+
+.error {
+  color: var(--error);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--gap);
+}
+
+.card,
+.chartBox,
+.tableBox {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  height: var(--card-h);
+  padding: var(--card-pad-top) var(--pad) 0;
+  color: var(--text-muted);
+}
+
+.value {
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-stat);
+  line-height: var(--stat-lh);
+}
+
+.accent {
+  color: var(--accent);
+}
+
+.error.value,
+.value.error {
+  color: var(--error);
+}
+
+.link {
+  color: var(--link);
+}
+
+.chartBox {
+  height: var(--chart-h);
+  padding: var(--chart-pad-top) var(--pad) 0;
+}
+
+.chart {
+  display: flex;
+  gap: var(--bar-gap);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.track {
+  display: flex;
+  align-items: flex-end;
+  height: var(--bar-max-h);
+}
+
+.bar {
+  width: 100%;
+  border-radius: var(--bar-radius) var(--bar-radius) 0 0;
+  background: color-mix(in srgb, var(--accent) 55%, var(--bg));
+}
+
+.bar[data-top] {
+  background: var(--accent);
+}
+
+.label {
+  margin-top: var(--label-gap);
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  text-align: center;
+}
+
+.filters {
+  display: flex;
+  gap: var(--pad);
+}
+
+.select {
+  display: flex;
+  align-items: center;
+  gap: var(--label-gap);
+  color: var(--text-muted);
+}
+
+.select select {
+  height: var(--control-h);
+  padding: 0 var(--label-gap);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-raised);
+  color: var(--text-strong);
+}
+
+.filterOn {
+  color: var(--accent);
+}
+
+.tableBox {
+  overflow: hidden;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.table th {
+  height: var(--head-h);
+  padding: 0;
+  font-weight: 600;
+  text-align: left;
+}
+
+.table th:nth-child(1),
+.table td:nth-child(1) {
+  width: var(--time-w);
+  padding-left: var(--pad);
+}
+
+.table th:nth-child(3),
+.table th:nth-child(4),
+.table th:nth-child(5) {
+  width: var(--num-w);
+}
+
+.table th:nth-child(6) {
+  width: var(--latency-w);
+}
+
+.table th:nth-child(7) {
+  width: var(--code-w);
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--label-gap);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.sort:hover {
+  color: var(--text-strong);
+}
+
+th[aria-sort="ascending"] .sortMark {
+  transform: rotate(180deg);
+}
+
+.table td {
+  height: var(--row-h);
+  padding: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table td.muted {
+  color: var(--text-muted);
+}
+
+.table td.accent {
+  color: var(--accent);
+}
+
+.table td.link {
+  color: var(--link);
+}
+
+.table td.ok {
+  color: var(--success);
+}
+
+.table td.failed {
+  color: var(--error);
+}
+
+.empty {
+  padding: var(--card-pad-top) var(--pad);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+}
+
+.note {
+  margin-top: calc(var(--label-gap) - var(--gap));
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+}

@@ -40,6 +40,8 @@
   --fs-caption: 12px; /* captions under lists, status line */
   --fs-mono: 12.5px; /* chat feed and code */
   --lh-mono: 1.68;
+  --fs-stat: 22px; /* figures in the cards of the log (fig15) */
+  --fs-heading: 15px; /* the name of the open skill (fig14) */
 
   /* Window grid */
   --titlebar-h: 44px;
