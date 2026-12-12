@@ -25,6 +25,8 @@
 }
 
 .feed {
+  --user-pad-x: 12px;
+  --user-pad-y: 7px;
   display: flex;
   flex-direction: column;
   gap: 13.5px;
@@ -41,7 +43,13 @@
   color: var(--accent);
 }
 
+/* Your own messages sit on a raised band, like the prompt lines of terminal agents, so they stand
+   apart from the answers at a glance; the negative margin keeps the text aligned with the feed. */
 .user {
+  margin: 0 calc(-1 * var(--user-pad-x));
+  padding: var(--user-pad-y) var(--user-pad-x);
+  border-radius: var(--radius-m);
+  background: var(--bg-raised);
   color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
