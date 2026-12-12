@@ -1,0 +1,44 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.neutral {
+  color: var(--text-muted);
+}
+
+.success {
+  color: var(--success);
+}
+
+.warning {
+  color: var(--warning);
+}
+
+.error {
+  color: var(--error);
+}
+
+.accent {
+  color: var(--accent);
+}
+
+.link {
+  color: var(--link);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.filled {
+  background: currentColor;
+}
+
+.hollow {
+  border: 1.2px solid currentColor;
+}

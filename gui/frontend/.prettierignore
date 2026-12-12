@@ -1,0 +1,7 @@
+dist
+node_modules
+mock-public/mockServiceWorker.js
+package-lock.json
+playwright-report
+test-results
+mock-mock-public/mockServiceWorker.js

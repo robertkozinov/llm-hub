@@ -1,0 +1,46 @@
+/* Figure 10: 400 pt wide, from the bottom of the title bar, centred on the window. */
+.backdrop {
+  position: fixed;
+  inset: calc(var(--titlebar-h) + 1px) 0 0 var(--sheet-backdrop-left, 0);
+  background: var(--scrim);
+  z-index: 10;
+}
+
+.sheet {
+  position: fixed;
+  top: calc(var(--titlebar-h) + 1px);
+  left: 50%;
+  translate: -50% 0;
+  width: 400px;
+  max-width: calc(100% - 40px);
+  padding: 20px 20px 20px;
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--radius-l) var(--radius-l);
+  background: var(--bg-input);
+  box-shadow: var(--shadow-sheet);
+  z-index: 11;
+  outline: none;
+}
+
+.title {
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.description {
+  margin-top: 4px;
+  color: var(--text-muted);
+}
+
+.body {
+  margin-top: 16px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}

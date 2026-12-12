@@ -1,0 +1,28 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Figure 6: rows 25 pt apart, the selected one on a 24 pt raised background. */
+.item {
+  display: block;
+  height: calc(var(--recent-row-h) - 1px);
+  margin-bottom: 1px;
+  padding: 0 8px 0 33px;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  color: var(--text-muted);
+  line-height: calc(var(--recent-row-h) - 1px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item:hover {
+  color: var(--text-strong);
+}
+
+.item[aria-current="page"] {
+  background: var(--bg-raised);
+  color: var(--text-strong);
+}

@@ -1,0 +1,35 @@
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 170px;
+  height: var(--control-h);
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg);
+  color: var(--text-muted);
+  --wails-draggable: no-drag;
+}
+
+.field:focus-within {
+  border-color: var(--link);
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-strong);
+  font-size: var(--fs-ui);
+}
+
+.field input::placeholder {
+  color: var(--text-muted);
+}
+
+.field input::-webkit-search-cancel-button {
+  display: none;
+}

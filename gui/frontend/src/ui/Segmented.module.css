@@ -1,0 +1,22 @@
+.group {
+  display: inline-flex;
+  height: var(--control-h);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+  background: var(--bg-raised);
+  --wails-draggable: no-drag;
+}
+
+.option {
+  padding: 0 11px;
+  border: none;
+  background: transparent;
+  color: var(--text-strong);
+  font-size: var(--fs-ui);
+}
+
+.option[aria-checked="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

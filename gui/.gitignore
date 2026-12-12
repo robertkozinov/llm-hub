@@ -1,0 +1,12 @@
+# Builds
+/bin/
+frontend/dist/*
+!frontend/dist/.gitkeep
+
+# Node
+frontend/node_modules/
+
+# Test output (snapshots for comparison live in e2e/screens and are kept)
+frontend/test-results/
+frontend/playwright-report/
+.task/
