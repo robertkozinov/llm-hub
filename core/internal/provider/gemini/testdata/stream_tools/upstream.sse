@@ -1,4 +1,6 @@
 data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"Checking."}]}}],"modelVersion":"gemini-3-pro-preview","responseId":"resp-5"}
 
-data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"Paris"}},"thoughtSignature":"sig-9"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":20,"candidatesTokenCount":8,"totalTokenCount":28},"modelVersion":"gemini-3-pro-preview","responseId":"resp-5"}
+data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"Paris"}},"thoughtSignature":"sig-9"}]}}],"modelVersion":"gemini-3-pro-preview","responseId":"resp-5"}
+
+data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":""}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":20,"candidatesTokenCount":8,"totalTokenCount":28},"modelVersion":"gemini-3-pro-preview","responseId":"resp-5"}
 

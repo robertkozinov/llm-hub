@@ -252,7 +252,13 @@ func TestServe_Hints(t *testing.T) {
 }
 
 func TestServe_ShutdownTimeoutSetting(t *testing.T) {
-	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		time.Sleep(300 * time.Millisecond) // still answering when the stop begins
+		io.WriteString(w, `{"id":"c1","object":"chat.completion","created":1,"model":"m1","choices":[]}`)
+	}))
+	defer up.Close()
+	dir, keys := newDataDir(t, up.URL)
 	db, err := store.Open(context.Background(), filepath.Join(dir, dbName))
 	if err != nil {
 		t.Fatal(err)
@@ -263,9 +269,32 @@ func TestServe_ShutdownTimeoutSetting(t *testing.T) {
 	db.Close()
 
 	r := start(t, serveOptions{DataDir: dir, Secrets: keys})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		req, _ := http.NewRequest("POST", "http://"+r.addr+"/v1/chat/completions",
+			strings.NewReader(`{"model":"fake/m1","messages":[]}`))
+		req.Header.Set("Authorization", "Bearer "+r.token)
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			resp.Body.Close()
+		}
+	}()
+	time.Sleep(100 * time.Millisecond) // let the request reach the provider
 	r.waitStopped(t, 3*time.Second)
-	if !strings.Contains(r.out.String(), "up to 7s") {
+	<-done
+	if !strings.Contains(r.out.String(), "up to 7s for 1 unfinished requests") {
 		t.Errorf("the setting was not used:\n%s", r.out)
+	}
+}
+
+// With nothing running, stopping says so and does not promise a wait.
+func TestServe_StopWhenIdle(t *testing.T) {
+	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	r := start(t, serveOptions{DataDir: dir, Secrets: keys})
+	r.waitStopped(t, 3*time.Second)
+	out := r.out.String()
+	if !strings.Contains(out, "Stopping") || strings.Contains(out, "waiting up to") {
+		t.Errorf("idle stop output:\n%s", out)
 	}
 }
 
@@ -373,4 +402,68 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+// serve starts the integrations service from the setting, tells it where the core is,
+// and stops it on exit.
+func TestServe_StartsIntegrations(t *testing.T) {
+	dir, keys := newDataDir(t, "http://127.0.0.1:1")
+	marker := filepath.Join(t.TempDir(), "service.txt")
+	db, err := store.Open(context.Background(), filepath.Join(dir, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := `echo "$LLMHUB_URL $LLMHUB_TOKEN" > '` + marker + `'; echo ready; sleep 60`
+	if err := db.SetSetting(context.Background(), store.SettingIntegrationsCommand, command); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	r := start(t, serveOptions{DataDir: dir, Secrets: keys})
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(r.out.String(), "line=ready") {
+		if time.Now().After(deadline) {
+			t.Fatalf("the service did not start:\n%s", r.out)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	got, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "http://" + r.addr + " " + r.token + "\n"; string(got) != want {
+		t.Errorf("service env = %q, want %q", got, want)
+	}
+	if err := r.waitStopped(t, 6*time.Second); err != nil {
+		t.Errorf("runServe = %v", err)
+	}
+}
+
+// Statuses left by the last run describe processes that are gone: the integrations
+// service starts with nothing connected.
+func TestServe_ResetsMCPStatuses(t *testing.T) {
+	up := httptest.NewServer(modelsUpstream())
+	t.Cleanup(up.Close)
+	dir, keys := newDataDir(t, up.URL)
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(dir, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, status := range map[string]string{"fs": store.MCPRunning, "gh": store.MCPError} {
+		if err := db.AddMCPServer(ctx, store.MCPServer{Name: name, Transport: "stdio", CommandOrURL: "npx " + name}); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.SetMCPServerStatus(ctx, name, status, "old failure"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	start(t, serveOptions{DataDir: dir, Secrets: keys})
+	out, err := llmhub(t, dir, "", "mcp", "servers")
+	if err != nil || strings.Contains(out, "running") || strings.Contains(out, "error") ||
+		strings.Contains(out, "old failure") || strings.Count(out, "stopped") != 2 {
+		t.Errorf("mcp servers after start: %v\n%s", err, out)
+	}
 }

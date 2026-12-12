@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
+	"syscall"
 
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
@@ -147,6 +149,12 @@ func (s *Server) syncEntries(ctx context.Context, entries []router.Entry, named 
 		}
 		wg.Go(func() {
 			models, err := s.fetchModels(ctx, e)
+			if err != nil && e.Kind == provider.KindLocal && errors.Is(err, syscall.ECONNREFUSED) {
+				// Ollama or LM Studio is simply not started: normal, not worth a warning.
+				s.Logger.Info("local provider is not running, its models were not refreshed", "provider", e.Conn.Code)
+				results[i].Error = e.Conn.Code + " is not running"
+				return
+			}
 			if err != nil {
 				s.logProviderError("models sync", e.Conn.Code, err)
 				results[i].Error = provider.MapError(err).Message

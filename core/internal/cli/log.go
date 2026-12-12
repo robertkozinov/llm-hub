@@ -73,17 +73,19 @@ type logResponse struct {
 }
 
 type summaryResponse struct {
-	By   string `json:"by"`
-	Data []struct {
-		Key              string  `json:"key"`
-		Requests         int64   `json:"requests"`
-		Errors           int64   `json:"errors"`
-		PromptTokens     int64   `json:"prompt_tokens"`
-		CompletionTokens int64   `json:"completion_tokens"`
-		CostUSD          float64 `json:"cost_usd"`
-		UnpricedRequests int64   `json:"unpriced_requests"`
-		AvgLatencyMS     int64   `json:"avg_latency_ms"`
-	} `json:"data"`
+	By   string       `json:"by"`
+	Data []summaryRow `json:"data"`
+}
+
+type summaryRow struct {
+	Key              string  `json:"key"`
+	Requests         int64   `json:"requests"`
+	Errors           int64   `json:"errors"`
+	PromptTokens     int64   `json:"prompt_tokens"`
+	CompletionTokens int64   `json:"completion_tokens"`
+	CostUSD          float64 `json:"cost_usd"`
+	UnpricedRequests int64   `json:"unpriced_requests"`
+	AvgLatencyMS     int64   `json:"avg_latency_ms"`
 }
 
 func printLog(out io.Writer, res logResponse) error {
@@ -123,30 +125,50 @@ func printSummary(out io.Writer, res summaryResponse) error {
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "%s\tREQUESTS\tERRORS\tTOKENS IN/OUT\tCOST\tAVG TIME\n", map[string]string{
 		"model": "MODEL", "provider": "PROVIDER", "client": "CLIENT"}[res.By])
-	var total float64
-	unpriced := false
+	var total summaryRow
+	someUnpriced, noneUnpriced := false, false
 	for _, g := range res.Data {
 		key := g.Key
 		if key == "" || key == "/" {
 			key = "(none)" // requests that failed before a provider was chosen
 		}
-		c := fmt.Sprintf("$%.4f", g.CostUSD)
-		if g.UnpricedRequests > 0 {
-			c += "*"
-			unpriced = true
+		c := summaryCost(g)
+		switch {
+		case g.UnpricedRequests >= g.Requests:
+			noneUnpriced = true
+		case g.UnpricedRequests > 0:
+			someUnpriced = true
 		}
-		total += g.CostUSD
+		total.Requests += g.Requests
+		total.UnpricedRequests += g.UnpricedRequests
+		total.CostUSD += g.CostUSD
 		fmt.Fprintf(tw, "%s\t%d\t%d\t%d/%d\t%s\t%s\n", key, g.Requests, g.Errors,
 			g.PromptTokens, g.CompletionTokens, c, ms(g.AvgLatencyMS))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Total cost: $%.4f\n", total)
-	if unpriced {
+	fmt.Fprintf(out, "Total cost: %s\n", summaryCost(total))
+	if someUnpriced {
 		fmt.Fprintln(out, "* some requests have no known price and are not counted")
 	}
+	if noneUnpriced {
+		fmt.Fprintln(out, "- no request has a known price")
+	}
 	return nil
+}
+
+// summaryCost: "-" when no request of the row has a known price, so that an unknown
+// price does not read as free; "*" when only some of them have one.
+func summaryCost(g summaryRow) string {
+	switch {
+	case g.UnpricedRequests >= g.Requests:
+		return "-"
+	case g.UnpricedRequests > 0:
+		return fmt.Sprintf("$%.4f*", g.CostUSD)
+	default:
+		return fmt.Sprintf("$%.4f", g.CostUSD)
+	}
 }
 
 func count(n *int64) string {

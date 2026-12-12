@@ -25,8 +25,7 @@ const (
 var errShuttingDown = errors.New("gateway is shutting down")
 
 func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
-	s.active.Add(1)
-	defer s.active.Done()
+	defer s.begin()()
 	ri := infoFrom(r.Context())
 	ri.chat = true
 

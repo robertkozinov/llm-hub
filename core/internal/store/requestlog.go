@@ -17,8 +17,10 @@ type LogEntry struct {
 	Client    string // the name of the gateway password, or "llmhub" for the service password
 	Token     string // the name of the gateway password; empty for the service password
 	Stream    bool
-	Status    int    // HTTP status sent to the client; 499 if the client left before it
-	ErrorCode string // empty on success
+	// ConversationID is set for the requests of the agent loop (decision 13); zero for /v1.
+	ConversationID int64
+	Status         int    // HTTP status sent to the client; 499 if the client left before it
+	ErrorCode      string // empty on success
 
 	PromptTokens     *int64
 	CompletionTokens *int64
@@ -41,12 +43,15 @@ func (d *DB) AddLog(ctx context.Context, entries []LogEntry) error {
 	return d.inTx(ctx, func(tx *sql.Tx) error {
 		stmt, err := tx.PrepareContext(ctx, `
 			INSERT INTO request_log (created_at, provider, model, model_id, client, gateway_token_id, stream,
-				status_code, error_code, prompt_tokens, completion_tokens, first_token_ms, latency_ms, cost_usd)
+				status_code, error_code, prompt_tokens, completion_tokens, first_token_ms, latency_ms, cost_usd,
+				conversation_id)
 			SELECT ?1, ?2, ?3, m.id, ?4, (SELECT id FROM gateway_token WHERE name = ?5), ?6,
 				?7, ?8, ?9, ?10, ?11, ?12,
 				CASE WHEN ?9 IS NULL OR ?10 IS NULL OR m.input_price IS NULL OR m.output_price IS NULL THEN NULL
 				ELSE ((?9 - ?13) * m.input_price + ?13 * coalesce(m.cache_read_price, m.input_price)
-					+ ?10 * m.output_price) / 1e6 END
+					+ ?10 * m.output_price) / 1e6 END,
+				-- a conversation deleted while its request ran must not fail the whole batch
+				(SELECT id FROM conversation WHERE id = ?14)
 			FROM (SELECT 1)
 			LEFT JOIN provider p ON p.code = ?2
 			LEFT JOIN model m ON m.provider_id = p.id AND m.model_name = ?3`)
@@ -57,7 +62,7 @@ func (d *DB) AddLog(ctx context.Context, entries []LogEntry) error {
 		for _, e := range entries {
 			_, err := stmt.ExecContext(ctx, e.CreatedAt.UnixMilli(), nullString(e.Provider), nullString(e.Model),
 				e.Client, nullString(e.Token), e.Stream, e.Status, nullString(e.ErrorCode),
-				e.PromptTokens, e.CompletionTokens, e.FirstTokenMS, e.LatencyMS, e.CachedTokens)
+				e.PromptTokens, e.CompletionTokens, e.FirstTokenMS, e.LatencyMS, e.CachedTokens, e.ConversationID)
 			if err != nil {
 				return fmt.Errorf("request log: %w", err)
 			}

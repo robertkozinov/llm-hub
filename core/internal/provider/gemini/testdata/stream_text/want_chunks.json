@@ -49,6 +49,19 @@
             }
           ]
         },
+        "finish_reason": null
+      }
+    ]
+  },
+  {
+    "id": "resp-4",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "gemini-2.5-flash",
+    "choices": [
+      {
+        "index": 0,
+        "delta": {},
         "finish_reason": "stop"
       }
     ]

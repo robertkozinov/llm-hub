@@ -42,6 +42,26 @@ const (
 	// max_tokens for Anthropic when neither the client nor the catalog gives one: the API requires it.
 	AnthropicMaxTokens = 4096
 
+	// Tool calls the agent loop makes for one user message (decision 8).
+	AgentToolCallLimit = 20
+	// How long a tool call with the ask permission waits for the user (decision 7).
+	AgentApprovalTimeout = 5 * time.Minute
+
 	CatalogDownloadTimeout = 30 * time.Second
 	CatalogMaxBytes        = 32 << 20
+
+	// The integrations service (plan of block 2). Its address is fixed, as the gateway's is.
+	IntegrationsURL = "http://127.0.0.1:4100"
+	// A tool call: MCP tools may run for a while (a search, a build).
+	ToolCallTimeout = 2 * time.Minute
+	// Connecting an MCP server may first install its package (npx, uvx).
+	MCPConnectTimeout = 2 * time.Minute
+	// Any other call to the integrations service.
+	IntegrationsTimeout = 30 * time.Second
+	// The pause before the integrations service is started again after it exits.
+	IntegrationsRestartDelay = 2 * time.Second
+	// How long the integrations service gets to exit after SIGTERM.
+	IntegrationsStopWait = 5 * time.Second
+	// Answers of the integrations service, a tool result included.
+	IntegrationsMaxResponseBytes = 32 << 20
 )

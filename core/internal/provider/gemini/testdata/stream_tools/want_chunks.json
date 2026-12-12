@@ -41,6 +41,19 @@
             }
           ]
         },
+        "finish_reason": null
+      }
+    ]
+  },
+  {
+    "id": "resp-5",
+    "object": "chat.completion.chunk",
+    "created": 1700000000,
+    "model": "gemini-3-pro-preview",
+    "choices": [
+      {
+        "index": 0,
+        "delta": {},
         "finish_reason": "tool_calls"
       }
     ]

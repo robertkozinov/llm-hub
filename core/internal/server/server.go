@@ -10,12 +10,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/robertkozinov/llm-hub/core/internal/agent"
 	"github.com/robertkozinov/llm-hub/core/internal/catalog"
 	"github.com/robertkozinov/llm-hub/core/internal/defaults"
+	"github.com/robertkozinov/llm-hub/core/internal/integrations"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
 	"github.com/robertkozinov/llm-hub/core/internal/reqlog"
@@ -35,11 +38,19 @@ type Deps struct {
 	Catalog *catalog.Catalog
 	// UpdateCatalog fetches a fresh catalog for models sync; nil: no update.
 	UpdateCatalog func(context.Context) (*catalog.Catalog, error)
+	// Integrations is the client of the integrations service; nil: routes that need
+	// it answer 503 integrations_unavailable.
+	Integrations *integrations.Client
+
+	// Tools runs MCP tools for the agent loop; nil: tool calls fail, the chat still works.
+	Tools agent.ToolCaller
 
 	// Zero means the value from package defaults.
 	MaxBodyBytes      int64
 	KeepAliveInterval time.Duration
 	LogQueue          int // entries of the request log waiting for the database
+	ToolCallLimit     int
+	ApprovalTimeout   time.Duration
 }
 
 // Server is the only writer of the keychain and the database (ADR 11). Requests read
@@ -52,12 +63,18 @@ type Server struct {
 	writeMu sync.Mutex // one change of the store and its snapshot at a time
 	catalog atomic.Pointer[catalog.Catalog]
 
-	log *reqlog.Writer
+	log       *reqlog.Writer
+	agent     *agent.Runner
+	approvals *agent.Approvals
 	// stopCtx is cancelled by StopRequests: requests still running end with
 	// gateway_shutting_down instead of being cut without a word.
 	stopCtx context.Context
 	stop    context.CancelFunc
-	active  sync.WaitGroup // running /v1/chat/completions requests
+	active  sync.WaitGroup // running /v1/chat/completions requests and agent turns
+	running atomic.Int64   // how many of them, for the stopping message
+
+	mcpMu sync.Mutex     // one change of MCP servers and their env at a time
+	bg    sync.WaitGroup // work started by a request that outlives it, see background
 }
 
 // New builds the first snapshot: it reads every provider key from the keychain.
@@ -81,6 +98,9 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 	}
 	s.stopCtx, s.stop = context.WithCancel(context.Background())
 	s.log = reqlog.Start(d.DB.AddLog, d.LogQueue, d.Logger)
+	s.approvals = agent.NewApprovals()
+	s.agent = &agent.Runner{DB: d.DB, Model: agentModel{s}, Tools: d.Tools, Approvals: s.approvals, Logger: d.Logger,
+		ToolCallLimit: d.ToolCallLimit, ApprovalTimeout: d.ApprovalTimeout, CanCallTools: s.canCallTools}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/chat/completions", s.chat)
@@ -88,15 +108,35 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 	mux.HandleFunc("GET /v1/models", s.models)
 	mux.HandleFunc("/v1/models", methodNotAllowed(http.MethodGet))
 	s.routeAPI(mux)
+	s.routeIntegrations(mux)
 	mux.HandleFunc("/", notFound)
 
 	s.handler = s.logRequests(s.auth(mux))
 	return s, nil
 }
 
+func (s *Server) canCallTools(model string) bool {
+	code, name, _ := strings.Cut(model, "/")
+	info, ok := s.catalog.Load().Lookup(code, name)
+	return ok && info.ToolCall != nil && *info.ToolCall
+}
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
+
+// begin tracks a chat request or an agent turn until the returned func is called.
+func (s *Server) begin() (end func()) {
+	s.active.Add(1)
+	s.running.Add(1)
+	return func() {
+		s.running.Add(-1)
+		s.active.Done()
+	}
+}
+
+// Running is the number of unfinished chat requests and agent turns.
+func (s *Server) Running() int64 { return s.running.Load() }
 
 // StopRequests ends the chat requests that are still running: a stream gets an error
 // event, a plain request a 503, and both get their log entries. Then it waits up to
@@ -114,10 +154,11 @@ func (s *Server) StopRequests(wait time.Duration) {
 	}
 }
 
-// Close writes the rest of the request log. Call it after the HTTP server has stopped:
-// entries of requests that end later are dropped and counted.
+// Close stops background work and writes the rest of the request log. Call it after
+// the HTTP server has stopped: entries of requests that end later are dropped and counted.
 func (s *Server) Close() {
 	s.stop()
+	s.bg.Wait()
 	s.log.Close()
 }
 
@@ -212,14 +253,17 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		if ri.chat {
 			s.log.Add(logEntry(start, status, ri))
 		}
-		s.Logger.Info("request",
+		attrs := []any{
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", status,
 			"duration_ms", time.Since(start).Milliseconds(),
-			"provider", ri.provider,
-			"model", ri.model,
-		)
+		}
+		// Only model requests have them; empty fields on every /api line are noise.
+		if ri.provider != "" {
+			attrs = append(attrs, "provider", ri.provider, "model", ri.model)
+		}
+		s.Logger.Info("request", attrs...)
 	})
 }
 

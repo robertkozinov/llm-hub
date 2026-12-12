@@ -14,7 +14,7 @@ import (
 const serviceClient = "llmhub"
 
 // auth checks "Authorization: Bearer <password>" on every route and pins the
-// snapshot for the rest of the request. The service password opens /api and /v1;
+// snapshot for the rest of the request. The service password opens /api, /internal and /v1;
 // a gateway password from tokens add opens /v1 only. Passwords are compared by
 // their sha256, so timing reveals neither a password nor its length: the map lookup
 // is over hashes of long random strings.
@@ -31,7 +31,7 @@ func (s *Server) auth(next http.Handler) http.Handler {
 		switch {
 		case bearer && subtle.ConstantTimeCompare(got[:], service[:]) == 1:
 			ri.client = serviceClient
-		case bearer && isUser && strings.HasPrefix(r.URL.Path, "/api/"):
+		case bearer && isUser && (strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/internal/")):
 			writeError(w, &llm.APIError{
 				HTTPStatus: http.StatusForbidden,
 				Message:    "this gateway password opens only /v1: /api is for the llmhub CLI and GUI",

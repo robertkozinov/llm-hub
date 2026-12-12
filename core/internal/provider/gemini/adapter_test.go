@@ -219,3 +219,17 @@ func TestListModels(t *testing.T) {
 		t.Errorf("ids = %v", ids)
 	}
 }
+
+func TestCmpRaw(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"", "{}"},
+		{"{\n  \"city\": \"Paris\"\n}", `{"city":"Paris"}`},
+		{`{"a":[1, 2]}`, `{"a":[1,2]}`},
+		{"not json", "not json"},
+	}
+	for _, tt := range tests {
+		if got := string(cmpRaw(json.RawMessage(tt.in))); got != tt.want {
+			t.Errorf("cmpRaw(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
