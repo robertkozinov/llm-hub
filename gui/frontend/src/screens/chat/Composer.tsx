@@ -3,7 +3,6 @@ import type { Skill } from "../../api/types";
 import { Icon } from "../../ui/Icon";
 import type { PreparedFile } from "./attachments";
 import styles from "./Chat.module.css";
-import { GAP } from "../../ui/gap";
 
 const NO_SKILL = "без навыка";
 
@@ -90,7 +89,7 @@ export function Composer({
     ? "Ожидание подтверждения…"
     : running
       ? "Модель отвечает…"
-      : `Сообщение${GAP}/ навыки${GAP}@ файлы`;
+      : "Сообщение (/ навыки, @ файлы)";
 
   return (
     <div className={styles.composer} data-running={running || undefined}>

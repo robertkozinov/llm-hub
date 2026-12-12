@@ -13,7 +13,7 @@ import { Toggle } from "../../ui/Toggle";
 import { ErrorLine } from "../../ui/ErrorLine";
 import { iconFor, toolsCount } from "./names";
 import styles from "./Mcp.module.css";
-import { GAP } from "../../ui/gap";
+import { Parts } from "../../ui/Parts";
 
 export const serversKey = ["mcp", "servers"] as const;
 
@@ -146,13 +146,30 @@ type RowProps = {
 
 function ServerRow({ server: s, syncing, onSync, onToggle, onOpen }: RowProps) {
   const failed = s.enabled && s.status === "error";
-  const subtitle = !s.enabled
-    ? `${s.transport}${GAP}выключен`
-    : failed
-      ? `Не удалось подключиться: ${s.last_error ?? ""}`
-      : s.status === "running"
-        ? `${s.transport}${GAP}${toolsCount(s.tools)}`
-        : `${s.transport}${GAP}подключение…`;
+  const subtitle = !s.enabled ? (
+    <Parts
+      items={[
+        [s.transport, "link"],
+        ["выключен", "muted"],
+      ]}
+    />
+  ) : failed ? (
+    `Не удалось подключиться: ${s.last_error ?? ""}`
+  ) : s.status === "running" ? (
+    <Parts
+      items={[
+        [s.transport, "link"],
+        [toolsCount(s.tools), "muted"],
+      ]}
+    />
+  ) : (
+    <Parts
+      items={[
+        [s.transport, "link"],
+        ["подключение…", "warning"],
+      ]}
+    />
+  );
   const tone = failed ? styles.failed : s.enabled ? undefined : styles.off;
   return (
     <Row

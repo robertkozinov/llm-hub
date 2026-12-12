@@ -7,6 +7,7 @@ import { catalog, mcpServers, mcpTools } from "../../mocks/data/mcp";
 import { apiError, list, noContent } from "../../mocks/handlers/respond";
 import { server } from "../../mocks/server";
 import { renderApp } from "../../test/render";
+import { fullText } from "../../test/text";
 
 async function row(name: string) {
   const title = await screen.findByText(name, { selector: "span" });
@@ -48,7 +49,7 @@ describe("MCP catalog", () => {
     renderApp("/mcp");
 
     const r = await row(name);
-    expect(r.getByText(subtitle)).toBeVisible();
+    expect(r.getByText(fullText(subtitle))).toBeVisible();
     expect(r.getByRole("button", { name: action })).toBeVisible();
   });
 
@@ -147,7 +148,7 @@ describe("MCP connected servers", () => {
   ])("$name shows «$subtitle»", async ({ name, subtitle }) => {
     await openConnected();
 
-    expect((await row(name)).getByText(subtitle)).toBeVisible();
+    expect((await row(name)).getByText(fullText(subtitle))).toBeVisible();
   });
 
   it("server error shows retry and retry calls sync", async () => {
@@ -165,7 +166,7 @@ describe("MCP connected servers", () => {
 
     await userEvent.click(r.getByRole("button", { name: "Повторить" }));
 
-    expect(await r.findByText(`stdio 3 инструмента`)).toBeVisible();
+    expect(await r.findByText(fullText(`stdio 3 инструмента`))).toBeVisible();
     expect(synced).toEqual(["postgres"]);
   });
 
@@ -184,7 +185,7 @@ describe("MCP connected servers", () => {
 
     await userEvent.click(r.getByRole("switch", { name: "filesystem" }));
 
-    expect(await r.findByText(`stdio выключен`)).toBeVisible();
+    expect(await r.findByText(fullText(`stdio выключен`))).toBeVisible();
     expect(r.getByRole("switch", { name: "filesystem" })).not.toBeChecked();
     expect(patches).toEqual([{ enabled: false }]);
   });
@@ -310,7 +311,7 @@ describe("MCP connected servers", () => {
     await userEvent.type(sheet.getByLabelText("URL"), "https://mcp.example.com/mcp");
     await userEvent.click(sheet.getByRole("button", { name: "Добавить" }));
 
-    expect(await screen.findByText(`http подключение…`)).toBeVisible();
+    expect(await screen.findByText(fullText(`http подключение…`))).toBeVisible();
     expect(posted).toEqual([
       { name: "docs", transport: "http", command_or_url: "https://mcp.example.com/mcp" },
     ]);
@@ -336,7 +337,7 @@ describe("MCP connected servers", () => {
     const r = await row("fetch");
 
     await userEvent.click(r.getByRole("switch", { name: "fetch" }));
-    expect(await r.findByText(`http 1 инструмент`, {}, { timeout: 3000 })).toBeVisible();
+    expect(await r.findByText(fullText(`http 1 инструмент`), {}, { timeout: 3000 })).toBeVisible();
     const afterUp = gets;
     await new Promise((resolve) => setTimeout(resolve, 2200));
 

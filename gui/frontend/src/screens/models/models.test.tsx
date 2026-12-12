@@ -7,6 +7,7 @@ import { localModels, models as catalogModels } from "../../mocks/data/models";
 import { apiError, list, noContent } from "../../mocks/handlers/respond";
 import { server } from "../../mocks/server";
 import { renderApp } from "../../test/render";
+import { fullText } from "../../test/text";
 
 /** The row of a model by its name, once the search has answered. */
 async function row(name: string) {
@@ -101,7 +102,7 @@ describe("Models screen", () => {
     await search("qwen coder");
 
     const r = await row(name);
-    expect(r.getByText(subtitle)).toBeVisible();
+    expect(r.getByText(fullText(subtitle))).toBeVisible();
     expect(r.getByRole(role, { name: action })).toBeVisible();
   });
 
@@ -201,7 +202,7 @@ describe("Models screen", () => {
     await userEvent.click(await screen.findByRole("radio", { name: "Установленные" }));
 
     const r = await row("Qwen2.5-Coder-3B-Instruct");
-    expect(r.getByText(`Q4_K_M 1,9 ГБ контекст 32k`)).toBeVisible();
+    expect(r.getByText(fullText(`Q4_K_M 1,9 ГБ контекст 32k`))).toBeVisible();
     expect((await row("Qwen2.5-Coder-14B-Instruct")).getByRole("progressbar")).toBeVisible();
   });
 

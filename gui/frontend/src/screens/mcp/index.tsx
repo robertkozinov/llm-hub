@@ -16,7 +16,7 @@ import { ConnectedServers, serversKey } from "./ConnectedServers";
 import { iconFor, packageLabel, shortName } from "./names";
 import { ServerSheet, type SheetMode } from "./ServerSheet";
 import styles from "./Mcp.module.css";
-import { GAP } from "../../ui/gap";
+import { Parts } from "../../ui/Parts";
 
 type View = "catalog" | "connected";
 
@@ -221,7 +221,14 @@ function Catalog({ entries, error, refreshing, onRefresh, servers, onInstall }: 
         mono
         leading={<Icon name={iconFor(name)} size={17} />}
         title={name}
-        subtitle={[entry.description, packageLabel(entry.package_type)].filter(Boolean).join(GAP)}
+        subtitle={
+          <Parts
+            items={[
+              [entry.description, "muted"],
+              [packageLabel(entry.package_type), "link"],
+            ]}
+          />
+        }
         trailing={
           connected ? (
             <Button variant="quiet" disabled className={`${styles.action} ${styles.stateButton}`}>

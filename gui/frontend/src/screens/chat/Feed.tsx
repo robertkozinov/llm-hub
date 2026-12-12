@@ -8,7 +8,7 @@ import { formatBytes, formatTokens, mainArgument, plural, resultBytes, resultTex
 import { Markdown } from "./Markdown";
 import { preview } from "./preview";
 import styles from "./Chat.module.css";
-import { GAP } from "../../ui/gap";
+import { Parts } from "../../ui/Parts";
 
 type Tool = FeedItem & { kind: "tool" };
 
@@ -34,9 +34,9 @@ function ToolCallRow({ item }: { item: Tool }) {
   const detailsId = useId();
   const status = STATUS[item.status];
   const details = [
-    mainArgument(item.arguments),
-    item.result && formatBytes(resultBytes(item.result)),
-    status.note,
+    mainArgument(item.arguments) && ([mainArgument(item.arguments), "text"] as const),
+    item.result && ([formatBytes(resultBytes(item.result)), "muted"] as const),
+    status.note && ([status.note, "error"] as const),
   ].filter(Boolean);
   return (
     <div className={styles.toolCall}>
@@ -53,7 +53,7 @@ function ToolCallRow({ item }: { item: Tool }) {
           {details.length > 0 && (
             <>
               {" "}
-              <span className={styles.muted}>{details.join(GAP)}</span>
+              <Parts items={details} />
             </>
           )}
         </span>
@@ -127,9 +127,12 @@ function ApprovalCard({
         <ShieldQuestion />
         <h2 id={titleId}>Разрешить вызов инструмента?</h2>
         <span className={styles.approvalMeta}>
-          {[`шаг ${item.approvalStep}`, tokens > 0 && formatTokens(tokens)]
-            .filter(Boolean)
-            .join(GAP)}
+          <Parts
+            items={[
+              [`шаг ${item.approvalStep}`, "accent"],
+              tokens > 0 && [formatTokens(tokens), "muted"],
+            ]}
+          />
         </span>
       </header>
       <div className={`${styles.approvalBody} selectable`}>

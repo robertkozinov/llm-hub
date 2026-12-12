@@ -24,7 +24,7 @@ import {
   wholeGb,
 } from "./format";
 import styles from "./Models.module.css";
-import { GAP } from "../../ui/gap";
+import { Parts, type Part } from "../../ui/Parts";
 
 type View = "catalog" | "installed";
 
@@ -189,7 +189,7 @@ export default function ModelsScreen() {
                   const info = installed
                     ? localInfo(installed, contextOf(installed), stop, hit.size_bytes)
                     : {
-                        subtitle: join(quantization, hit.size_bytes && gb(hit.size_bytes)),
+                        subtitle: modelLine(quantization, hit.size_bytes),
                         action: tooBig(hit.size_bytes) ? (
                           <NotEnoughMemory />
                         ) : (
@@ -245,10 +245,17 @@ export default function ModelsScreen() {
   );
 }
 
-type RowInfo = { subtitle: string; action: ReactNode; error?: boolean };
+type RowInfo = { subtitle: ReactNode; action: ReactNode; error?: boolean };
 
-function join(...parts: (string | null | undefined | false | 0)[]): string {
-  return parts.filter(Boolean).join(GAP);
+/** Quantization and size head every model line; the rest says what state it is in. */
+function modelLine(
+  quantization: string | null | undefined,
+  size: number | null | undefined,
+  ...rest: Part[]
+): ReactNode {
+  return (
+    <Parts items={[quantization && [quantization, "link"], size && [gb(size), "muted"], ...rest]} />
+  );
 }
 
 /** A model the core already has: downloading, ready or failed. */
@@ -259,7 +266,6 @@ function localInfo(
   fallbackSize: number | null = null,
 ): RowInfo {
   const size = m.size_bytes ?? fallbackSize;
-  const head = [m.quantization, size !== null ? gb(size) : null];
   switch (m.status) {
     case "downloading": {
       const loaded =
@@ -267,7 +273,7 @@ function localInfo(
           ? `загружено ${gbNumber(size * m.progress)} из ${gb(size)}`
           : "загрузка…";
       return {
-        subtitle: join(...head, loaded),
+        subtitle: modelLine(m.quantization, size, [loaded, "accent"]),
         action: (
           <ProgressRing progress={m.progress} onStop={() => stop(m)} label="Остановить загрузку" />
         ),
@@ -275,7 +281,11 @@ function localInfo(
     }
     case "ready":
       return {
-        subtitle: join(...head, context !== null && `контекст ${contextLabel(context)}`),
+        subtitle: modelLine(
+          m.quantization,
+          size,
+          context !== null && [`контекст ${contextLabel(context)}`, "text"],
+        ),
         action: (
           <Button variant="quiet" disabled className={styles.action}>
             Установлена
