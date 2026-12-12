@@ -38,14 +38,14 @@
 
 ## Сервис интеграций `integrations/`
 
-**Стек:** Python 3.13, uv, FastAPI + uvicorn, httpx (клиент ядра, HF, Ollama, MCP Registry), официальный `mcp` SDK (2.x; stdio- и streamable-HTTP-клиент), `huggingface_hub` (поиск). Линт — ruff (format + lint), типы — mypy strict. Тесты — pytest + pytest-asyncio.
+**Стек:** Python 3.13, uv, FastAPI + uvicorn, httpx (клиент ядра, HF, Ollama, MCP Registry), официальный `mcp` SDK (2.x; stdio- и streamable-HTTP-клиент) (в том числе поиск на Hugging Face через его HTTP API). Линт — ruff (format + lint), типы — mypy strict. Тесты — pytest + pytest-asyncio.
 
 **Версии (проверено 2026-12-12):** `mcp` 2.3.0, FastAPI 0.168, Wails v3.1.0 (стабильный, не nightly).
 
 **Запуск:** консольный скрипт `llmhub-integrations`; ядру прописывается `integrations.command = "uv run --project <repo>/integrations llmhub-integrations"` (команда в README). Читает `LLMHUB_URL`, `LLMHUB_TOKEN`, `LLMHUB_DATA_DIR` не получает — папку данных сервиса берёт как у ядра (`~/Library/Application Support/LLM Hub/integrations`, на Linux `~/.config/llmhub/integrations`): там среды (Node.js, Ollama), логи MCP-серверов.
 
 **Модули (каждый — отдельная область, свой агент на этапе 1):**
-1. `core` — общее: настройки из env, проверка Bearer на каждом запросе (401 `invalid_api_key`), ошибки в формате OpenAI (обработчики FastAPI), клиент ядра `/internal/*`, `GET /health`, сборка приложения и DI (зависимости передаются явно, фабрика `create_app(deps)`; без изменяемых модульных глобальных). Корректное завершение по SIGTERM: остановить все MCP-серверы и Ollama, если её запускал сервис.
+1. `core` — общее: настройки из env, проверка Bearer на каждом запросе (401 `invalid_api_key`), ошибки в формате OpenAI (обработчики FastAPI), клиент ядра `/internal/*`, `GET /health`, сборка приложения и DI (зависимости передаются явно, фабрика `create_app(deps)`; без изменяемых модульных глобальных). Корректное завершение по SIGTERM: остановить все MCP-серверы. Ollama не останавливается, даже если её запустил сервис: она живёт отдельно (ADR 15).
 2. `mcp_catalog` — `POST /mcp/catalog/refresh` (202) + загрузка при старте и раз в сутки: выкачать MCP Registry (`registry.modelcontextprotocol.io`, постранично), свести в записи `PUT /internal/mcp/catalog` (`package_type`, `run_config` с `transport`/`command_or_url`/`env_keys`, только последние версии, без Docker), отметить рекомендованные по вшитому списку. `command_or_url`: npm → `npx -y <pkg>@<ver>`, pypi → `uvx <pkg>==<ver>`, remote → URL.
 3. `mcp_servers` — менеджер процессов MCP: `connect` (запуск/перезапуск, `initialize`, `tools/list`, ответ — инструменты), `stop`, `tools/call` (запустить при необходимости; ошибка инструмента = 200 `is_error: true`), подписка на `tools/list_changed` → `PUT /internal/mcp/servers/{name}/tools`, падение процесса → `PATCH /internal/mcp/servers/{name}` со `status: error`. stdio и http. Перед запуском `npx` — убедиться, что есть Node.js (иначе поставить, см. 4). env передаётся процессу и нигде не логируется; stderr сервера — в его лог-файл, не в лог `serve`.
 4. `runtimes` — «один клик» (отчёт рис. 3), вызывается лениво при первой нужде (pull, npx):
@@ -110,7 +110,7 @@
 ## Ветки и границы
 - База — ветка `feat/integrations-gui` от `main`; ветки агентов — от неё, сливаю я после ревью. Push и PR — делает Артём (или по его явной просьбе).
 - `core/` и `docs/api.md` не трогаем.
-- Новые ADR — на решения, которые касаются больше одной части: веб-режим через Go-часть на :4001; Ollama, живущая отдельно от сервиса.
+- Новые ADR — на решения, которые касаются больше одной части: веб-режим через Go-часть на :4001 (ADR 14); Ollama, живущая отдельно от сервиса (ADR 15); какие записи MCP Registry попадают в каталог (ADR 16).
 
 ## Оставлено исполнителю
 Внутренняя структура модулей, имена, выбор мелких библиотек (в рамках стека выше), формат вшитого списка рекомендованных MCP-серверов, точные размеры/отступы — по макетам.

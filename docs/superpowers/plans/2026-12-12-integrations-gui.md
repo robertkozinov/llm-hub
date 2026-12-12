@@ -6,7 +6,7 @@
 
 **Architecture:** работа «от контракта». Этап 0 строит каркас обеих частей: весь HTTP-слой сервиса, типы и заглушки сервисов, поддельное ядро; оболочку GUI, клиент API, тему, мок-сервер. Этап 1 — семь независимых задач (I1–I3, G1–G4), каждая в своём worktree и своей папке, наполняет заглушки. Этап 2 — слияние, сквозная проверка с настоящим `llmhub serve`, README.
 
-**Tech Stack:** Python 3.13, uv, FastAPI 0.168, httpx, `mcp` 2.3, `huggingface_hub`, pytest, ruff, mypy strict · Go 1.22+, Wails v3.1.0 · TypeScript strict, React 19, Vite, TanStack Query, react-markdown + shiki, Vitest + Testing Library + MSW, Playwright.
+**Tech Stack:** Python 3.13, uv, FastAPI 0.168, httpx, `mcp` 2.3, pytest, ruff, mypy strict · Go 1.22+, Wails v3.1.0 · TypeScript strict, React 19, Vite, TanStack Query, react-markdown + shiki, Vitest + Testing Library + MSW, Playwright.
 
 **Spec:** `docs/superpowers/specs/2026-12-12-integrations-gui-design.md`. Контракты — `docs/api.md`, решения — `docs/adr/`. Макеты — `study-materials/02-interim-report/media/fig05…fig16-*.png` (папка не в git, лежит только в основном checkout `/Users/avboyvan/PycharmProjects/llm-hub/study-materials/`; агентам в worktree — читать по этому абсолютному пути).
 
