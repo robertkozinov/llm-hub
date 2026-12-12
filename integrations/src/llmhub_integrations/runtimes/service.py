@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import anyio
 import httpx
 
+from llmhub_integrations.child_env import child_env
 from llmhub_integrations.runtimes import node, ollama
 from llmhub_integrations.runtimes.download import unavailable
 from llmhub_integrations.settings import Settings
@@ -30,11 +31,11 @@ class System(Protocol):
     def which(self, command: str) -> Path | None: ...
 
     def spawn_detached(
-        self, argv: Sequence[str], *, env: Mapping[str, str] | None = None, log: Path | None = None
+        self, argv: Sequence[str], *, env: Mapping[str, str], log: Path | None = None
     ) -> int:
         """Start a process in its own session, so it outlives the service; returns its pid.
 
-        `env` is added to the service's own environment.
+        `env` is the whole environment of the process.
         """
         ...
 
@@ -66,7 +67,7 @@ class OsSystem:
         return Path(found) if found else None
 
     def spawn_detached(
-        self, argv: Sequence[str], *, env: Mapping[str, str] | None = None, log: Path | None = None
+        self, argv: Sequence[str], *, env: Mapping[str, str], log: Path | None = None
     ) -> int:
         if log is not None:
             log.parent.mkdir(parents=True, exist_ok=True)
@@ -76,7 +77,7 @@ class OsSystem:
                 stdin=subprocess.DEVNULL,
                 stdout=out,
                 stderr=subprocess.STDOUT,
-                env={**os.environ, **(env or {})},
+                env=dict(env),
                 start_new_session=True,
             )
         self._children.append(child)
@@ -186,7 +187,7 @@ class Runtimes:
                 return
             self._system.spawn_detached(
                 [str(found), "serve"],
-                env={"OLLAMA_HOST": f"{host}:{port}"},
+                env=child_env(self._environ) | {"OLLAMA_HOST": f"{host}:{port}"},
                 log=self._settings.data_dir / "logs" / "ollama.log",
             )
         except OSError as e:

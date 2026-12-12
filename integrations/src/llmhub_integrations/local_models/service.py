@@ -14,8 +14,8 @@ from llmhub_integrations.settings import Settings
 
 log = logging.getLogger(__name__)
 
-# aclose waits this long for cancelled pulls and then for the reports of them: both
-# fit, with the MCP servers' own shutdown, in the ~3 s before the core's SIGKILL.
+# aclose waits this long for cancelled pulls and then for the reports of them: 2 s in
+# all, side by side with the MCP servers' shutdown, inside the core's 5 s before SIGKILL.
 _CLOSE_WAIT_S = 1.0
 _CLOSE_REPORT_TIMEOUT_S = 1.0
 # Under the core's 30 s for the call; the same for a delete that has to start Ollama.
@@ -106,7 +106,9 @@ class LocalModels:
             task.cancel()
         await asyncio.wait([task for _, task in pulls], timeout=_CLOSE_WAIT_S)
         # Otherwise the core shows these models as downloading for good: it only asks
-        # for a pull again after an error.
+        # for a pull again after an error. Best effort, a known limitation: when `serve`
+        # stops, the core may have closed its HTTP server before this report comes, and
+        # the model stays "downloading" until the user deletes it or pulls it again.
         with anyio.move_on_after(_CLOSE_REPORT_TIMEOUT_S):
             for pull, _ in pulls:
                 status = pull.status("error", error="the integrations service stopped")

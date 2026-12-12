@@ -11,12 +11,28 @@ ServerStatus = Literal["running", "stopped", "error"]
 
 
 class CoreError(Exception):
-    """The core refused a report or did not answer; status is None for the latter."""
+    """The core refused a report (status and code set) or did not answer (both None).
 
-    def __init__(self, message: str, *, status: int | None = None, code: str | None = None):
-        super().__init__(message)
+    Its text has the route, the status and the code, never the core's own message: that
+    could quote what was sent, and callers log this error as is.
+    """
+
+    def __init__(
+        self,
+        route: str,
+        *,
+        status: int | None = None,
+        code: str | None = None,
+        cause: str | None = None,
+    ) -> None:
+        self.route = route
         self.status = status
         self.code = code
+        if status is None:
+            text = f"{route}: the core did not answer ({cause})"
+        else:
+            text = f"{route}: status {status}, code {code}"
+        super().__init__(text)
 
 
 class CoreClient:
@@ -54,25 +70,19 @@ class CoreClient:
                 method, self._base_url + path, json=body, headers=self._headers
             )
         except httpx.HTTPError as e:
-            raise CoreError(f"{method} {path}: the core did not answer: {e!r}") from e
+            raise CoreError(f"{method} {path}", cause=type(e).__name__) from e
         if response.is_success:
             return
-        error = _error_of(response)
-        raise CoreError(
-            f"{method} {path}: the core answered {response.status_code}: "
-            f"{error.get('message', '')}",
-            status=response.status_code,
-            code=error.get("code"),
-        )
+        raise CoreError(f"{method} {path}", status=response.status_code, code=_error_code(response))
 
 
 def _dump(items: list[CatalogEntry] | list[ToolInfo]) -> list[dict[str, Any]]:
     return [item.model_dump(mode="json") for item in items]
 
 
-def _error_of(response: httpx.Response) -> dict[str, Any]:
+def _error_code(response: httpx.Response) -> str | None:
     try:
-        error = response.json()["error"]
+        code = response.json()["error"]["code"]
     except (ValueError, KeyError, TypeError):
-        return {}
-    return error if isinstance(error, dict) else {}
+        return None
+    return code if isinstance(code, str) else None

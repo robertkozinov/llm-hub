@@ -17,6 +17,7 @@ class FakeSystem:
     ollama_running: bool = False
     starts: bool = True
     actions: list[tuple[Any, ...]] = field(default_factory=list)
+    spawned_env: dict[str, str] | None = None
 
     def find_app(self, name: str) -> Path | None:
         return self.apps.get(name)
@@ -29,9 +30,10 @@ class FakeSystem:
         return self.commands.get(command)
 
     def spawn_detached(
-        self, argv: Sequence[str], *, env: Mapping[str, str] | None = None, log: Path | None = None
+        self, argv: Sequence[str], *, env: Mapping[str, str], log: Path | None = None
     ) -> int:
         self.actions.append(("spawn", *argv))
+        self.spawned_env = dict(env)
         self.ollama_running = self.starts
         return 4242
 

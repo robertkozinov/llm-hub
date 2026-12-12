@@ -65,8 +65,11 @@ def create_app(deps: Deps) -> FastAPI:
 
 
 # The core sends SIGKILL 5 s after SIGTERM, and uvicorn takes up to 1 s of that for
-# open requests. The MCP servers' SIGTERM -> SIGKILL alone takes up to ~3 s, so the
-# final pull statuses and the catalog close alongside it rather than after it.
+# open requests. The services close side by side: stopping MCP servers takes up to
+# ~4.5 s for one that ignores EOF and SIGTERM (StopTimings), the final pull statuses up
+# to 2 s. So in the worst case the core's SIGKILL comes first. That costs nothing: the
+# core sends SIGTERM and SIGKILL to the whole process group, MCP servers included, and
+# the usual server exits on EOF at once, leaving the time to the pull statuses.
 # Runtimes and the shared client go last: the others may still use them while closing.
 async def _close(deps: Deps) -> None:
     async with anyio.create_task_group() as tg:

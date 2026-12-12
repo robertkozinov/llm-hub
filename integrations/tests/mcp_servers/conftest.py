@@ -10,6 +10,7 @@ import uvicorn
 
 from llmhub_integrations.app import Deps
 from llmhub_integrations.core_client import CoreClient
+from llmhub_integrations.mcp_servers.process import StopTimings
 from llmhub_integrations.mcp_servers.service import McpManager
 from llmhub_integrations.settings import Settings
 from tests.fakes import echo_mcp_server
@@ -92,6 +93,8 @@ def manager(
         fake_runtimes,
         base_env=base_env,
         tool_call_timeout_s=tool_call_timeout_s,
+        # Short, so the many stops in these tests do not add up; every step still runs.
+        stop_timings=StopTimings(stdin_eof_grace_s=0.2, sigterm_grace_s=0.3, sigkill_reap_s=0.3),
     )
 
 

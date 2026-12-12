@@ -17,7 +17,7 @@ llmhub settings set integrations.command "$(command -v uv) run --project $(pwd) 
 запуска `llmhub serve`. Ядро передаёт сервису `LLMHUB_URL` и `LLMHUB_TOKEN`; stdout и stderr сервиса попадают в лог `serve`.
 Проверить, что сервис поднялся: `lsof -nP -iTCP:4100 -sTCP:LISTEN`.
 
-Свои файлы сервис хранит в `~/Library/Application Support/LLM Hub/integrations` (на Linux — `~/.config/llmhub/integrations`),
+Свои файлы сервис хранит в `~/Library/Application Support/LLM Hub/integrations` (на Linux — `$XDG_CONFIG_HOME/llmhub/integrations`, по умолчанию `~/.config/llmhub/integrations`),
 даже если `serve` запущен с другой `--data-dir`: ядро не передаёт сервису свою папку.
 - `runtimes/node`, `runtimes/ollama` — Node.js и Ollama, если их не было на машине (скачиваются при первой нужде, SHA-256
   сверяется с релизом);

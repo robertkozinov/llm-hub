@@ -6,6 +6,13 @@ from tests.fakes.mock_http import MockHttpFactory
 from tests.runtimes.fake_releases import FakeReleases
 from tests.runtimes.fake_system import FakeSystem
 
+# The service's environment as `llmhub serve` gives it: with the core's address and password.
+SERVICE_ENV = {
+    "PATH": "/usr/bin",
+    "LLMHUB_URL": "http://127.0.0.1:4000",
+    "LLMHUB_TOKEN": "service-password",
+}
+
 
 @pytest.fixture
 def system() -> FakeSystem:
@@ -27,6 +34,6 @@ def runtimes(
         system,
         platform="darwin",
         machine="arm64",
-        environ={"PATH": "/usr/bin"},
+        environ=SERVICE_ENV,
         start_timeout_s=0.5,
     )

@@ -15,6 +15,7 @@ import pytest
 from llmhub_integrations.mcp_servers.service import McpManager
 from llmhub_integrations.settings import Settings
 from tests.fakes.fake_core import FakeCore
+from tests.fakes.fake_services import FakeRuntimes
 from tests.mcp_servers.conftest import HttpEcho
 from tests.mcp_servers.processes import (
     echo_command,
@@ -22,6 +23,7 @@ from tests.mcp_servers.processes import (
     tricky_command,
     write_launcher,
 )
+from tests.waiting import wait_for
 
 SECRET = "s3cr3t-value"
 
@@ -41,13 +43,6 @@ async def connect(client: httpx.AsyncClient, cfg: dict[str, Any], name: str = "e
     response = await client.post(f"/mcp/servers/{name}/connect", json=cfg)
     assert response.status_code == 200, response.text
     return response.json()
-
-
-# The fake core records calls and signals nothing, so the test polls what it recorded.
-async def wait_for(condition: Any) -> None:
-    with anyio.fail_after(10):
-        while not condition():  # noqa: ASYNC110
-            await anyio.sleep(0.05)
 
 
 def core_calls(fake_core: FakeCore, method: str, path: str) -> list[dict[str, Any]]:
@@ -92,7 +87,9 @@ async def test_call_tool_error_is_200_with_is_error(app_client: httpx.AsyncClien
     assert "failed on purpose" in response.json()["content"][0]["text"]
 
 
-async def test_call_starts_server_if_needed(app_client: httpx.AsyncClient) -> None:
+async def test_call_starts_server_if_needed(
+    app_client: httpx.AsyncClient, fake_core: FakeCore
+) -> None:
     response = await app_client.post(
         "/mcp/tools/call", json=tool_call("echo", {"text": "cold"}, ECHO)
     )
@@ -100,6 +97,38 @@ async def test_call_starts_server_if_needed(app_client: httpx.AsyncClient) -> No
     assert response.status_code == 200
     assert response.json()["content"][0]["text"] == "cold"
     assert len(server_pids()) == 1
+    # The core may hold the server as stopped, with the tools of its last run.
+    assert core_calls(fake_core, "PATCH", "/internal/mcp/servers/echo") == [{"status": "running"}]
+    [pushed] = core_calls(fake_core, "PUT", "/internal/mcp/servers/echo/tools")
+    assert {tool["name"] for tool in pushed["tools"]} == {"echo", "fail", "add_tool"}
+
+
+@pytest.mark.parametrize(
+    ("command", "no_node", "fragment"),
+    [
+        ("npx -y '@acme/unterminated", False, "broken command"),
+        ("npx -y @acme/echo-mcp@1.0.0", True, "Node.js"),
+    ],
+    ids=["broken-command", "no-node"],
+)
+async def test_call_that_cannot_start_reports_error(
+    app_client: httpx.AsyncClient,
+    fake_core: FakeCore,
+    fake_runtimes: FakeRuntimes,
+    command: str,
+    no_node: bool,
+    fragment: str,
+) -> None:
+    if no_node:
+        fake_runtimes.error = RuntimeError("no Node.js for this platform")
+
+    response = await app_client.post("/mcp/tools/call", json=tool_call("echo", {}, stdio(command)))
+
+    assert response.status_code == 502
+    assert response.json()["error"]["code"] == "mcp_server_start_failed"
+    assert fragment in response.json()["error"]["message"]
+    reports = core_calls(fake_core, "PATCH", "/internal/mcp/servers/echo")
+    assert reports == [{"status": "error", "last_error": response.json()["error"]["message"]}]
 
 
 async def test_call_unknown_tool_404(app_client: httpx.AsyncClient) -> None:
@@ -331,6 +360,58 @@ async def test_call_timeout_is_504(app_client: httpx.AsyncClient) -> None:
     assert response.status_code == 504
     assert response.json()["error"]["code"] == "mcp_call_timeout"
     assert time.monotonic() - started < 5
+
+
+@pytest.mark.parametrize(
+    ("command", "node_install_s"),
+    [(echo_command("--hang-on-init"), 0), ("npx -y @acme/echo-mcp@1.0.0", 3600)],
+    ids=["slow-server", "slow-node-install"],
+)
+@pytest.mark.parametrize("tool_call_timeout_s", [1])
+async def test_call_deadline_covers_start(
+    app_client: httpx.AsyncClient, fake_core: FakeCore, command: str
+) -> None:
+    """Starting the server counts against tool_call_timeout_s as much as the call does."""
+    started = time.monotonic()
+
+    response = await app_client.post("/mcp/tools/call", json=tool_call("echo", {}, stdio(command)))
+
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "mcp_call_timeout"
+    assert time.monotonic() - started < 2.5
+    assert server_pids() == set()
+    assert core_calls(fake_core, "PATCH", "/internal/mcp/servers/echo")[-1]["status"] == "error"
+
+
+@pytest.mark.parametrize(("connect_timeout_s", "tool_call_timeout_s"), [(2, 1)])
+async def test_call_deadline_covers_waiting_for_connect(app_client: httpx.AsyncClient) -> None:
+    hanging = asyncio.create_task(
+        app_client.post("/mcp/servers/echo/connect", json=stdio(echo_command("--hang-on-init")))
+    )
+    await wait_for(lambda: len(server_pids()) == 1)
+    started = time.monotonic()
+
+    response = await app_client.post("/mcp/tools/call", json=tool_call("echo", {}, ECHO))
+
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "mcp_call_timeout"
+    assert time.monotonic() - started < 2
+    assert (await hanging).status_code == 504
+
+
+async def test_big_log_is_rotated_on_start(
+    app_client: httpx.AsyncClient, settings: Settings
+) -> None:
+    log = settings.data_dir / "mcp-logs" / "echo.log"
+    log.parent.mkdir(parents=True)
+    old = "x" * (5 * 1024 * 1024 + 1)
+    log.write_text(old)
+
+    await connect(app_client, ECHO)
+    await app_client.post("/mcp/servers/echo/stop")
+
+    assert log.with_name("echo.log.1").read_text() == old
+    assert log.read_text().startswith("--- started")
 
 
 @pytest.mark.parametrize(("connect_timeout_s", "node_install_s"), [(3, 3600)])

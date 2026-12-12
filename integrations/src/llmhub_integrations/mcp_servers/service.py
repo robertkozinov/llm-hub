@@ -10,9 +10,10 @@ from pathlib import Path
 import anyio
 from mcp import MCPError
 
+from llmhub_integrations.child_env import child_env
 from llmhub_integrations.core_client import CoreClient, CoreError, ServerStatus
 from llmhub_integrations.errors import ApiError
-from llmhub_integrations.mcp_servers.process import ServerProcess
+from llmhub_integrations.mcp_servers.process import ServerProcess, StopTimings
 from llmhub_integrations.mcp_servers.redact import Redactor
 from llmhub_integrations.mcp_servers.session import McpSession, StartError
 from llmhub_integrations.models import ServerConfig, ToolCallRequest, ToolCallResult, ToolInfo
@@ -21,9 +22,8 @@ from llmhub_integrations.settings import Settings
 
 log = logging.getLogger(__name__)
 
-# What the service's environment holds for the service alone: an MCP server has no
-# business with the core's address and service password.
-_SERVICE_ONLY_ENV = ("LLMHUB_URL", "LLMHUB_TOKEN")
+# A report sent while the caller is already cancelled waits no longer than this.
+_LAST_REPORT_S = 2.0
 _UNSAFE_IN_FILE_NAME = re.compile(r"[^A-Za-z0-9-]")
 
 
@@ -35,14 +35,19 @@ class McpManager:
         runtimes: RuntimesPort,
         *,
         base_env: Mapping[str, str] | None = None,
-        # Under the core's 2-minute timeout for tools/call, so the service answers first.
+        # For the whole tool call: waiting for a connect or call that holds the server,
+        # starting it, and the call itself. Under the core's 2-minute timeout for
+        # tools/call (the stop of a server started for it comes on top, up to ~4.5 s),
+        # so the service answers with its own error first.
         tool_call_timeout_s: float = 110,
+        stop_timings: StopTimings | None = None,
     ) -> None:
         self._settings = settings
         self._core = core
         self._runtimes = runtimes
         self._base_env = dict(os.environ if base_env is None else base_env)
         self._tool_call_timeout_s = tool_call_timeout_s
+        self._stop_timings = stop_timings or StopTimings()
         self._sessions: dict[str, McpSession] = {}
         # A connect and a call to one server must not start it twice.
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -63,20 +68,10 @@ class McpManager:
         """Start the server first if it does not run; a tool's own error is is_error."""
         name = req.server
         cfg = ServerConfig(transport=req.transport, command_or_url=req.command_or_url, env=req.env)
-        async with self._locks[name]:
-            session = self._sessions.get(name)
-            # The core sends the config with every call: a changed one means a restart.
-            if session is None or not session.running or session.cfg != cfg:
-                session = await self._restart(name, cfg)
-                # The core may hold this server as stopped or failed.
-                await self._report(name, "running", None)
-        if req.tool not in {tool.name for tool in session.tools}:
-            raise ApiError(
-                404, f"MCP server {name} has no tool {req.tool}", code="mcp_tool_not_found"
-            )
         try:
             with anyio.fail_after(self._tool_call_timeout_s):
-                return await session.call(req.tool, req.arguments)
+                session = await self._running_session(name, cfg)
+                return await self._call_tool(name, session, req)
         except TimeoutError:
             raise ApiError(
                 504,
@@ -84,6 +79,29 @@ class McpManager:
                 f"{self._tool_call_timeout_s:g} s",
                 code="mcp_call_timeout",
             ) from None
+
+    async def _running_session(self, name: str, cfg: ServerConfig) -> McpSession:
+        async with self._locks[name]:
+            session = self._sessions.get(name)
+            # The core sends the config with every call: a changed one means a restart.
+            if session is not None and session.running and session.cfg == cfg:
+                return session
+            session = await self._restart(name, cfg)
+            # The core may hold this server as stopped or failed, with the tools of its
+            # last run: a connect would tell it both, so a start here does too.
+            await self._report(name, "running", None)
+            await self._push_tools(name, session.tools)
+            return session
+
+    async def _call_tool(
+        self, name: str, session: McpSession, req: ToolCallRequest
+    ) -> ToolCallResult:
+        if req.tool not in {tool.name for tool in session.tools}:
+            raise ApiError(
+                404, f"MCP server {name} has no tool {req.tool}", code="mcp_tool_not_found"
+            )
+        try:
+            return await session.call(req.tool, req.arguments)
         except MCPError as e:
             # The server answered with an error: it runs, the call was wrong.
             raise _call_failed(name, session.redact(str(e))) from None
@@ -111,7 +129,8 @@ class McpManager:
 
     async def _restart(self, name: str, cfg: ServerConfig) -> McpSession:
         # One deadline for all of it: stopping the old server and installing Node.js
-        # count against the core's patience as much as initialize does.
+        # count against the core's patience as much as initialize does. A caller with a
+        # deadline of its own (a tool call) may cut it shorter.
         session: McpSession | None = None
         try:
             with anyio.move_on_after(self._settings.connect_timeout_s) as deadline:
@@ -126,6 +145,21 @@ class McpManager:
             message = f"MCP server {name} did not start: {e}"
             await self._report(name, "error", message)
             raise ApiError(502, message, code="mcp_server_start_failed") from None
+        except ApiError as e:
+            # The command could not be prepared (broken, no Node.js): no process yet.
+            await self._report(name, "error", e.message)
+            raise
+        except anyio.get_cancelled_exc_class():
+            # The caller's deadline ran out or it went away: the process started for it
+            # must not stay, and the core must not take the server for running.
+            self._forget(name, session)
+            with anyio.CancelScope(shield=True):
+                if session is not None:
+                    await session.stop()
+                with anyio.move_on_after(_LAST_REPORT_S):
+                    message = f"MCP server {name} did not start: the request for it gave up"
+                    await self._report(name, "error", message)
+            raise
         assert deadline.cancelled_caught
         self._forget(name, session)
         if session is not None:
@@ -171,7 +205,7 @@ class McpManager:
             ) from None
         if not argv:
             raise ApiError(502, f"MCP server {name} has no command", code="mcp_server_start_failed")
-        env = {k: v for k, v in self._base_env.items() if k not in _SERVICE_ONLY_ENV}
+        env = child_env(self._base_env)
         # npx and uvx come from the service's own runtimes: the user may have neither.
         if argv[0] == "npx":
             node_dir = await self._ensure_node(name, redact)
@@ -182,7 +216,7 @@ class McpManager:
             argv[0] = str(self._runtimes.uvx_path())
         env |= cfg.env
         log_path = self._log_dir / f"{_UNSAFE_IN_FILE_NAME.sub('_', name)}.log"
-        return ServerProcess(argv, env, log_path, redact)
+        return ServerProcess(argv, env, log_path, redact, self._stop_timings)
 
     async def _ensure_node(self, name: str, redact: Redactor) -> Path:
         try:
@@ -222,13 +256,6 @@ def _call_failed(name: str, reason: str) -> ApiError:
 
 
 # A 404 is the user having deleted the server meanwhile; anything else, a core that is
-# down or restarting. Neither is a reason to stop serving. The core's text is not
-# logged: it could quote what was sent.
+# down or restarting. Neither is a reason to stop serving.
 def _log_core_error(what: str, name: str, e: CoreError) -> None:
-    log.warning(
-        "could not send the %s MCP server %s to the core: status %s, code %s",
-        what,
-        name,
-        e.status,
-        e.code,
-    )
+    log.warning("could not send the %s MCP server %s to the core: %s", what, name, e)

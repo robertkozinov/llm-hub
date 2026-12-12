@@ -1,5 +1,6 @@
 import copy
 import logging
+import shlex
 from collections.abc import Callable
 from typing import Any
 
@@ -19,6 +20,7 @@ from tests.mcp_catalog.conftest import (
     load_page,
     pages_of,
 )
+from tests.waiting import wait_for
 
 Sent = Callable[[], Catalogs]
 
@@ -52,6 +54,44 @@ def with_broken_server(name: str) -> Pages:
         if item["server"]["name"] == name:
             del item["server"]["name"]
     return pages
+
+
+def with_version(name: str, version: str) -> Pages:
+    pages = copy.deepcopy(pages_of(PAGE_1, PAGE_2))
+    for page in pages.values():
+        for item in page["servers"]:
+            if item["server"]["name"] == name:
+                item["server"]["packages"][0]["version"] = version
+    return pages
+
+
+ODD_VERSION = "1.0 beta'; rm -rf ~"
+
+
+@pytest.mark.parametrize(
+    ("registry_pages", "registry_name", "argv"),
+    [
+        (
+            with_version("ai.2kw/mcp-server", ODD_VERSION),
+            "ai.2kw/mcp-server",
+            ["npx", "-y", f"@2kw/ai-mcp-server@{ODD_VERSION}"],
+        ),
+        (
+            with_version("io.github.modelcontextprotocol/server-fetch", ODD_VERSION),
+            "io.github.modelcontextprotocol/server-fetch",
+            ["uvx", f"mcp-server-fetch@{ODD_VERSION}"],
+        ),
+    ],
+    ids=["npm", "pypi"],
+)
+async def test_command_keeps_odd_version_one_argument(
+    app_client: httpx.AsyncClient, catalogs_sent: Sent, registry_name: str, argv: list[str]
+) -> None:
+    """The service splits command_or_url with shlex: what the registry sends stays one argument."""
+    await settle()
+
+    command = by_name(catalogs_sent()[0])[registry_name]["run_config"]["command_or_url"]
+    assert shlex.split(command) == argv
 
 
 async def test_loads_on_startup(app_client: httpx.AsyncClient, catalogs_sent: Sent) -> None:
@@ -103,7 +143,7 @@ async def test_refresh_sends_catalog_to_core(
                 "package_type": "pypi",
                 "run_config": {
                     "transport": "stdio",
-                    "command_or_url": "uvx mcp-server-fetch==2026.12.11",
+                    "command_or_url": "uvx mcp-server-fetch@2026.12.11",
                     "env_keys": [],
                 },
             },
@@ -279,10 +319,7 @@ async def test_close_stops_slow_load(
 
 @pytest.mark.parametrize("refresh_interval", [0.01])
 async def test_reloads_on_schedule(app_client: httpx.AsyncClient, catalogs_sent: Sent) -> None:
-    await anyio.sleep(0.1)
-    await settle()
-
-    assert len(catalogs_sent()) >= 2
+    await wait_for(lambda: len(catalogs_sent()) >= 2)
 
 
 # A day between loads, but a failed one is tried again soon.
@@ -294,8 +331,7 @@ async def test_retries_soon_after_failed_load(
     assert catalogs_sent() == []
 
     registry.fault = None
-    await anyio.sleep(0.1)
-    await settle()
+    await wait_for(catalogs_sent)
 
     assert len(catalogs_sent()) == 1
 

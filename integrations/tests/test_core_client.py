@@ -170,3 +170,5 @@ async def test_core_failure_is_core_error(core_client: CoreClient, fake_core: Fa
 
     assert (caught.value.status, caught.value.code) == (500, "internal_error")
     assert fake_core.calls == []
+    # Logged as is by every caller: the core's own text could quote what was sent.
+    assert str(caught.value) == "PUT /internal/mcp/catalog: status 500, code internal_error"

@@ -11,6 +11,7 @@ import signal
 from collections import deque
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -25,12 +26,10 @@ from llmhub_integrations.mcp_servers.redact import Redactor
 
 log = logging.getLogger(__name__)
 
-# Stopping fits in ~3 s (integrations/CLAUDE.md): the core kills the whole service 5 s
-# after SIGTERM. A server that reads its stdin exits on EOF; others need signals.
-STDIN_EOF_GRACE_S = 0.5
-SIGTERM_GRACE_S = 2.0
-SIGKILL_REAP_S = 0.5
 _EXIT_POLL_S = 0.02
+# Waits on the way out after the process is signalled: for its stderr to be read to the
+# end, and for the pipes to close.
+_EXITED_WAIT_S = 1.0
 
 # The stderr lines kept for the reason of a failure: a crashing server says why there.
 TAIL_LINES = 20
@@ -38,13 +37,39 @@ TAIL_CHARS = 1000
 # A line longer than this goes to the log in parts, so a server cannot grow memory
 # without bound by never printing a newline.
 MAX_LINE_CHARS = 8192
+# On start, a log bigger than this moves to <name>.log.1 (one generation kept), so a
+# chatty server does not fill the disk over months of restarts.
+LOG_ROTATE_BYTES = 5 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class StopTimings:
+    """How long each step of stopping waits before the next, harder one.
+
+    A server that reads its stdin exits on EOF; others need signals. The worst case, a
+    server that ignores EOF and SIGTERM, takes the three, then _EXITED_WAIT_S for its
+    stderr and sigkill_reap_s again for the pipes: ~4.5 s with the defaults. On `serve`
+    stopping that may outlast the core's patience (SIGKILL 5 s after SIGTERM), which is
+    harmless: the core signals the whole process group, which the servers are in, so they
+    get the same SIGTERM and then the same SIGKILL as the service.
+    """
+
+    stdin_eof_grace_s: float = 0.5
+    sigterm_grace_s: float = 2.0
+    sigkill_reap_s: float = 0.5
 
 
 class ServerProcess:
     def __init__(
-        self, argv: Sequence[str], env: Mapping[str, str], log_path: Path, redact: Redactor
+        self,
+        argv: Sequence[str],
+        env: Mapping[str, str],
+        log_path: Path,
+        redact: Redactor,
+        stop_timings: StopTimings = StopTimings(),
     ) -> None:
         self._argv = list(argv)
+        self._stop_timings = stop_timings
         self._env = dict(env)
         self._log_path = log_path
         self._redact = redact
@@ -75,7 +100,7 @@ class ServerProcess:
 
     @asynccontextmanager
     async def transport(self) -> AsyncIterator[TransportStreams]:
-        await anyio.Path(self._log_path.parent).mkdir(parents=True, exist_ok=True)
+        await _rotate(anyio.Path(self._log_path))
         process = await anyio.open_process(self._argv, env=self._env)
         read_writer, read_stream = anyio.create_memory_object_stream[SessionMessage | Exception](0)
         write_stream, write_reader = anyio.create_memory_object_stream[SessionMessage](0)
@@ -113,7 +138,7 @@ class ServerProcess:
         async def watch_exit() -> None:
             await _wait_exit(process)
             self._returncode = process.returncode
-            with anyio.move_on_after(1):
+            with anyio.move_on_after(_EXITED_WAIT_S):
                 await stderr_done.wait()
             self.exited.set()
 
@@ -129,10 +154,14 @@ class ServerProcess:
                 with anyio.CancelScope(shield=True):
                     write_stream.close()
                     read_stream.close()
-                    await _stop(process)
-                    with anyio.move_on_after(1):
-                        await self.exited.wait()
-                    with anyio.move_on_after(SIGKILL_REAP_S):
+                    await _stop(process, self._stop_timings)
+                    # Not self.exited: a caller's cancel reaches watch_exit too, and it
+                    # would never set it. The stderr reader ends either way.
+                    with anyio.move_on_after(_EXITED_WAIT_S):
+                        await stderr_done.wait()
+                    self._returncode = process.returncode
+                    self.exited.set()
+                    with anyio.move_on_after(self._stop_timings.sigkill_reap_s):
                         await process.aclose()
                 tg.cancel_scope.cancel()
 
@@ -163,6 +192,13 @@ class ServerProcess:
                 await emit(self._redact(buffer))
 
 
+async def _rotate(log: anyio.Path) -> None:
+    await log.parent.mkdir(parents=True, exist_ok=True)
+    with suppress(FileNotFoundError):
+        if (await log.stat()).st_size > LOG_ROTATE_BYTES:
+            await log.replace(log.with_name(log.name + ".1"))
+
+
 def _parse(line: str) -> SessionMessage | Exception:
     try:
         return SessionMessage(mcp_types.jsonrpc_message_adapter.validate_json(line, by_name=False))
@@ -171,7 +207,7 @@ def _parse(line: str) -> SessionMessage | Exception:
         return ValueError(f"the MCP server wrote a line that is not JSON-RPC: {type(e).__name__}")
 
 
-async def _stop(process: Process) -> None:
+async def _stop(process: Process, timings: StopTimings) -> None:
     """Close stdin, then SIGTERM, then SIGKILL to the process and its descendants.
 
     Not to the process group: that is the service's own. Descendants are found up front,
@@ -183,9 +219,9 @@ async def _stop(process: Process) -> None:
         with suppress(OSError, anyio.BrokenResourceError, anyio.ClosedResourceError):
             await process.stdin.aclose()
     for sig, wait_s in (
-        (None, STDIN_EOF_GRACE_S),
-        (signal.SIGTERM, SIGTERM_GRACE_S),
-        (signal.SIGKILL, SIGKILL_REAP_S),
+        (None, timings.stdin_eof_grace_s),
+        (signal.SIGTERM, timings.sigterm_grace_s),
+        (signal.SIGKILL, timings.sigkill_reap_s),
     ):
         if sig is not None:
             for pid in [process.pid, *tree] if process.returncode is None else tree:

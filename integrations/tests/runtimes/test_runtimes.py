@@ -49,6 +49,16 @@ async def test_ensure_ollama(
     ]
 
 
+async def test_started_ollama_gets_no_service_password(
+    runtimes: Runtimes, system: FakeSystem, settings: Settings
+) -> None:
+    system.commands = {"ollama": BREW_OLLAMA}
+
+    await runtimes.ensure_ollama()
+
+    assert system.spawned_env == {"PATH": "/usr/bin", "OLLAMA_HOST": "127.0.0.1:11434"}
+
+
 async def test_ensure_ollama_reuses_installed_build(
     runtimes: Runtimes, system: FakeSystem, releases: FakeReleases
 ) -> None:

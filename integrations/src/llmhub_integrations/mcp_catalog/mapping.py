@@ -7,6 +7,7 @@ of them want OAuth, which neither the service nor the core does, and they are ~9
 the registry, which the core hands to the GUI whole. The user adds one by its URL.
 """
 
+import shlex
 from collections.abc import Iterable
 
 from llmhub_integrations.mcp_catalog.registry import Item, Package, Server
@@ -49,14 +50,12 @@ def _command(package: Package) -> str | None:
         return None
     if any(a.is_required for a in (*package.package_arguments, *package.runtime_arguments)):
         return None
+    # Joined with shlex: the service splits command_or_url with shlex.split, and what
+    # the registry sends must stay one argument, whatever it holds.
+    pinned = f"{package.identifier}@{package.version}" if package.version else package.identifier
     if package.registry_type == "npm":
-        pinned = (
-            f"{package.identifier}@{package.version}" if package.version else package.identifier
-        )
-        return f"npx -y {pinned}"
+        return shlex.join(["npx", "-y", pinned])
     if package.registry_type == "pypi":
-        pinned = (
-            f"{package.identifier}=={package.version}" if package.version else package.identifier
-        )
-        return f"uvx {pinned}"
+        # `uvx <package>@<version>` is the form uv documents for a pinned tool.
+        return shlex.join(["uvx", pinned])
     return None

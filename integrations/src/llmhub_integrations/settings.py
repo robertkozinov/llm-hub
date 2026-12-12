@@ -35,13 +35,17 @@ class Settings:
         return cls(
             core_url=env["LLMHUB_URL"],
             core_token=env["LLMHUB_TOKEN"],
-            data_dir=_data_dir(Path(env["HOME"]) if env.get("HOME") else Path.home(), platform),
+            data_dir=_data_dir(env, platform),
         )
 
 
 # The core does not pass its data dir to the service, so the service keeps its files
-# under the core's default one (api.md section 1).
-def _data_dir(home: Path, platform: str) -> Path:
+# under the core's default one (api.md section 1): os.UserConfigDir of Go, which takes
+# XDG_CONFIG_HOME everywhere but macOS, and only an absolute one.
+def _data_dir(env: Mapping[str, str], platform: str) -> Path:
+    home = Path(env["HOME"]) if env.get("HOME") else Path.home()
     if platform == "darwin":
         return home / "Library" / "Application Support" / "LLM Hub" / "integrations"
-    return home / ".config" / "llmhub" / "integrations"
+    xdg = Path(env.get("XDG_CONFIG_HOME", ""))
+    config = xdg if xdg.is_absolute() else home / ".config"
+    return config / "llmhub" / "integrations"
