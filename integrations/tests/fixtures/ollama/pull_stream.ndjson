@@ -1,0 +1,12 @@
+{"status":"pulling manifest"}
+{"status":"pulling 2e8040ceae78","digest":"sha256:2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d","total":105454432}
+{"status":"pulling 2e8040ceae78","digest":"sha256:2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d","total":105454432,"completed":26363608}
+{"status":"pulling 2e8040ceae78","digest":"sha256:2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d","total":105454432,"completed":52727216}
+{"status":"pulling 2e8040ceae78","digest":"sha256:2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d","total":105454432,"completed":79090824}
+{"status":"pulling 2e8040ceae78","digest":"sha256:2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d","total":105454432,"completed":105454432}
+{"status":"pulling 4d7ed6a8a7b2","digest":"sha256:4d7ed6a8a7b2fb6c8b0a6ee39ebbcbc6d0b3d0f7b6f2dc4d9a3f6c4e1b2a7c8d","total":1563,"completed":1563}
+{"status":"pulling 9d1b0ab6c5ab","digest":"sha256:9d1b0ab6c5abf7bd6cc8b4b1c52d5c3c7e9b0f6a5d8e2f1a3b4c5d6e7f8a9b0c","total":26,"completed":26}
+{"status":"verifying sha256 digest"}
+{"status":"writing manifest"}
+{"status":"removing any unused layers"}
+{"status":"success"}
