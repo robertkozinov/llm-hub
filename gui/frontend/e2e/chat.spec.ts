@@ -14,7 +14,7 @@ async function snap(page: Page, name: string) {
 test("new chat, dark theme (figure 5)", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/chat/new");
-  await expect(page.getByText("2 провайдера · 3 локальные модели · 2 MCP-сервера")).toBeVisible();
+  await expect(page.getByText("2 провайдера, 3 локальные модели, 2 MCP-сервера")).toBeVisible();
   await expect(page.getByRole("button", { name: /claude-sonnet/ })).toBeVisible();
   await expect(page.getByRole("list", { name: "Недавние" }).getByRole("link")).toHaveCount(4);
 

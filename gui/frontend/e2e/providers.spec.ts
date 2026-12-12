@@ -28,7 +28,7 @@ for (const scheme of schemes) {
     // As long as the key on figure 10: «AIza» and 23 bullets.
     await sheet.getByLabel("Ключ API").fill("AIzaSyB4k-Qm7xT2pLw9vR3nC8d");
     await sheet.getByRole("button", { name: "Добавить" }).click();
-    await expect(sheet.getByText("Ключ действителен · доступно 12 моделей")).toBeVisible();
+    await expect(sheet.getByText("Ключ действителен, доступно 12 моделей")).toBeVisible();
     // The focus ring of figure 10 is on the field.
     await sheet.getByLabel("Ключ API").focus();
 

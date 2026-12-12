@@ -24,6 +24,7 @@ import {
   wholeGb,
 } from "./format";
 import styles from "./Models.module.css";
+import { GAP } from "../../ui/gap";
 
 type View = "catalog" | "installed";
 
@@ -174,7 +175,7 @@ export default function ModelsScreen() {
         {view === "catalog" ? (
           <>
             <p className={styles.caption}>
-              Результаты поиска на Hugging Face · формат GGUF · сортировка по загрузкам
+              Результаты поиска на Hugging Face, формат GGUF, сортировка по загрузкам
             </p>
             {search.data?.length === 0 && <p className={styles.empty}>Ничего не найдено</p>}
             <ErrorLine error={search.error} />
@@ -247,7 +248,7 @@ export default function ModelsScreen() {
 type RowInfo = { subtitle: string; action: ReactNode; error?: boolean };
 
 function join(...parts: (string | null | undefined | false | 0)[]): string {
-  return parts.filter(Boolean).join(" · ");
+  return parts.filter(Boolean).join(GAP);
 }
 
 /** A model the core already has: downloading, ready or failed. */

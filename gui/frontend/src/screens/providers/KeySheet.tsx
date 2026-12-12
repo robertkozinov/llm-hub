@@ -121,7 +121,7 @@ function KeyCheck({ pending, result }: { pending: boolean; result: Result }) {
     return (
       <p className={styles.valid} role="status">
         <Icon name="check" size={13} />
-        Ключ действителен · доступно {modelsCount(result.saved.models)}
+        Ключ действителен, доступно {modelsCount(result.saved.models)}
       </p>
     );
   }

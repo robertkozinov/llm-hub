@@ -58,7 +58,7 @@ function Logo() {
   );
 }
 
-/** «2 провайдера · 3 локальные модели · 2 MCP-сервера»: what the chat can use right now. */
+/** «2 провайдера, 3 локальные модели, 2 MCP-сервера»: what the chat can use right now. */
 function Summary() {
   const providers = useProviders().data;
   const servers = useMcpServers().data;
@@ -76,7 +76,7 @@ function Summary() {
   }
   // Before the first answer of /api/models the counts would flicker; wait for it.
   if (!models) return null;
-  return <p className={styles.summary}>{parts.join(" · ")}</p>;
+  return <p className={styles.summary}>{parts.join(", ")}</p>;
 }
 
 type Props = {

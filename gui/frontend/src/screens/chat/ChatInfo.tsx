@@ -41,7 +41,7 @@ export function ChatInfo({ chat, model, open, onOpenChange }: Props) {
           <dt>Создан</dt>
           <dd>
             {date.format(new Date(chat.created_at))}
-            {chat.source === "cli" && " · llmhub chat"}
+            {chat.source === "cli" && ", из llmhub chat"}
           </dd>
         </dl>
       )}

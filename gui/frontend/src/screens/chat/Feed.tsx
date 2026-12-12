@@ -8,6 +8,7 @@ import { formatBytes, formatTokens, mainArgument, plural, resultBytes, resultTex
 import { Markdown } from "./Markdown";
 import { preview } from "./preview";
 import styles from "./Chat.module.css";
+import { GAP } from "../../ui/gap";
 
 type Tool = FeedItem & { kind: "tool" };
 
@@ -52,7 +53,7 @@ function ToolCallRow({ item }: { item: Tool }) {
           {details.length > 0 && (
             <>
               {" "}
-              <span className={styles.muted}>{details.join(" · ")}</span>
+              <span className={styles.muted}>{details.join(GAP)}</span>
             </>
           )}
         </span>
@@ -128,7 +129,7 @@ function ApprovalCard({
         <span className={styles.approvalMeta}>
           {[`шаг ${item.approvalStep}`, tokens > 0 && formatTokens(tokens)]
             .filter(Boolean)
-            .join(" · ")}
+            .join(GAP)}
         </span>
       </header>
       <div className={`${styles.approvalBody} selectable`}>

@@ -16,6 +16,7 @@ import { ConnectedServers, serversKey } from "./ConnectedServers";
 import { iconFor, packageLabel, shortName } from "./names";
 import { ServerSheet, type SheetMode } from "./ServerSheet";
 import styles from "./Mcp.module.css";
+import { GAP } from "../../ui/gap";
 
 type View = "catalog" | "connected";
 
@@ -203,14 +204,14 @@ function Catalog({ entries, error, refreshing, onRefresh, servers, onInstall }: 
     return (
       <>
         <ErrorLine error={error} />
-        <p className={styles.note}>Ничего не найдено · {refreshButton}</p>
+        <p className={styles.note}>Ничего не найдено. {refreshButton}</p>
       </>
     );
   }
 
   const recommended = entries.filter((e) => e.is_recommended);
   const rest = entries.filter((e) => !e.is_recommended);
-  const footer = <>Источник: MCP Registry · {refreshButton}</>;
+  const footer = <>Источник: MCP Registry. {refreshButton}</>;
   const row = (entry: CatalogEntry) => {
     const name = shortName(entry.registry_name);
     const connected = servers.some((s) => s.catalog_entry === entry.registry_name);
@@ -220,7 +221,7 @@ function Catalog({ entries, error, refreshing, onRefresh, servers, onInstall }: 
         mono
         leading={<Icon name={iconFor(name)} size={17} />}
         title={name}
-        subtitle={[entry.description, packageLabel(entry.package_type)].filter(Boolean).join(" · ")}
+        subtitle={[entry.description, packageLabel(entry.package_type)].filter(Boolean).join(GAP)}
         trailing={
           connected ? (
             <Button variant="quiet" disabled className={`${styles.action} ${styles.stateButton}`}>

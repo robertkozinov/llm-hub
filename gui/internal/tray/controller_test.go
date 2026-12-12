@@ -101,7 +101,7 @@ func TestTrayGatewaySwitch(t *testing.T) {
 		wantStarts int
 		wantStops  int
 	}{
-		{name: "on", launcher: &fakeLauncher{found: true}, wantStatus: "Работает · 127.0.0.1:4000", wantStarts: 1},
+		{name: "on", launcher: &fakeLauncher{found: true}, wantStatus: "Работает на 127.0.0.1:4000", wantStarts: 1},
 		{name: "off", launcher: &fakeLauncher{found: true, port: 4000}, wantStatus: "Остановлен", wantStops: 1},
 		{name: "on fails", launcher: &fakeLauncher{found: true, startErr: errors.New("llmhub serve exited")}, wantStatus: "Не удалось запустить", wantStarts: 1},
 	}
@@ -147,7 +147,7 @@ func TestTrayRefreshFollowsServe(t *testing.T) {
 	l.Start(context.Background())
 	c.refresh()
 
-	if got := d.status(t); got != "Работает · 127.0.0.1:4000" {
+	if got := d.status(t); got != "Работает на 127.0.0.1:4000" {
 		t.Fatalf("status %q after serve started", got)
 	}
 }

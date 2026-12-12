@@ -101,7 +101,7 @@ describe("Providers", () => {
     await userEvent.type(within(sheet).getByLabelText("Ключ API"), "AIzaSyA-test-key");
     await userEvent.click(within(sheet).getByRole("button", { name: "Добавить" }));
 
-    expect(await within(sheet).findByText("Ключ действителен · доступно 12 моделей")).toBeVisible();
+    expect(await within(sheet).findByText("Ключ действителен, доступно 12 моделей")).toBeVisible();
     await waitForElementToBeRemoved(() => screen.queryByRole("dialog"), { timeout: 3000 });
     expect(within(await providerRow("Google Gemini")).getByText("12 моделей")).toBeVisible();
     expect(seen.find((r) => r.call === "POST /api/providers")?.body).toEqual({
@@ -237,7 +237,7 @@ describe("Gateway", () => {
     renderApp("/providers");
 
     expect(
-      await screen.findByText("Работает · 127.0.0.1:4000 · OpenAI-совместимый API"),
+      await screen.findByText("Работает на 127.0.0.1:4000, OpenAI-совместимый API"),
     ).toBeVisible();
   });
 
@@ -265,7 +265,7 @@ describe("Gateway", () => {
       await vi.advanceTimersByTimeAsync(3000);
 
       expect(
-        await screen.findByText("Работает · 127.0.0.1:4000 · OpenAI-совместимый API"),
+        await screen.findByText("Работает на 127.0.0.1:4000, OpenAI-совместимый API"),
       ).toBeVisible();
       expect(await screen.findByRole("list", { name: "Облачные" })).toBeVisible();
     } finally {
@@ -318,7 +318,7 @@ describe("Gateway", () => {
     renderApp("/providers");
 
     expect(
-      await screen.findByText("Работает · 127.0.0.1:4000 · OpenAI-совместимый API"),
+      await screen.findByText("Работает на 127.0.0.1:4000, OpenAI-совместимый API"),
     ).toBeVisible();
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });

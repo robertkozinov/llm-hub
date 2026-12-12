@@ -82,7 +82,7 @@ func Items(s State) []Item {
 		themes = append(themes, Item{ID: t.id, Kind: Radio, Label: t.label, Enabled: true, Checked: s.Theme == t.theme})
 	}
 	return []Item{
-		{ID: ItemGateway, Kind: Checkbox, Label: "llmhub · шлюз", Enabled: s.Found && !s.Switching, Checked: s.Running},
+		{ID: ItemGateway, Kind: Checkbox, Label: "Шлюз llmhub", Enabled: s.Found && !s.Switching, Checked: s.Running},
 		{ID: ItemStatus, Kind: Label, Label: status(s)},
 		{Kind: Separator},
 		{ID: ItemCopyAddress, Kind: Action, Label: "Скопировать адрес API", Enabled: s.Running && !s.Switching},
@@ -105,7 +105,7 @@ func status(s State) string {
 	case s.Switching:
 		return "Запускается…"
 	case s.Running:
-		return "Работает · 127.0.0.1:" + strconv.Itoa(s.Port)
+		return "Работает на 127.0.0.1:" + strconv.Itoa(s.Port)
 	case s.Failed:
 		return "Не удалось запустить"
 	default:

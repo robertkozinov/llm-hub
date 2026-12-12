@@ -13,6 +13,7 @@ import { Toggle } from "../../ui/Toggle";
 import { ErrorLine } from "../../ui/ErrorLine";
 import { iconFor, toolsCount } from "./names";
 import styles from "./Mcp.module.css";
+import { GAP } from "../../ui/gap";
 
 export const serversKey = ["mcp", "servers"] as const;
 
@@ -146,12 +147,12 @@ type RowProps = {
 function ServerRow({ server: s, syncing, onSync, onToggle, onOpen }: RowProps) {
   const failed = s.enabled && s.status === "error";
   const subtitle = !s.enabled
-    ? `${s.transport} · выключен`
+    ? `${s.transport}${GAP}выключен`
     : failed
       ? `Не удалось подключиться: ${s.last_error ?? ""}`
       : s.status === "running"
-        ? `${s.transport} · ${toolsCount(s.tools)}`
-        : `${s.transport} · подключение…`;
+        ? `${s.transport}${GAP}${toolsCount(s.tools)}`
+        : `${s.transport}${GAP}подключение…`;
   const tone = failed ? styles.failed : s.enabled ? undefined : styles.off;
   return (
     <Row
@@ -209,7 +210,7 @@ function Tools({ server, footer }: { server: string; footer: string }) {
 
   const tool = tools.data?.find((t) => t.name === selected);
   return (
-    <List title={`${server} · инструменты`} footer={footer}>
+    <List title={`Инструменты ${server}`} footer={footer}>
       <li className={styles.tools}>
         <ErrorLine error={tools.error ?? setPermission.error} />
         {tools.data?.length === 0 && <span className={styles.note}>Инструментов нет</span>}

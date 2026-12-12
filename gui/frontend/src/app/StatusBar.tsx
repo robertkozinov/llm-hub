@@ -1,4 +1,4 @@
-// The status line under the chat input (figure 6): provider · context % · skill on the left,
+// The status line under the chat input (figure 6): provider, context % and skill on the left,
 // the shortcut hint on the right. The shell keeps the place, the chat screen fills it.
 import type { ReactNode } from "react";
 import { createSlot } from "./slot";

@@ -35,11 +35,15 @@ describe("MCP catalog", () => {
   it.each([
     {
       name: "filesystem",
-      subtitle: "Чтение и запись файлов в выбранных папках · npm",
+      subtitle: `Чтение и запись файлов в выбранных папках npm`,
       action: "Подключён",
     },
-    { name: "fetch", subtitle: "Загрузка веб-страниц в виде текста · PyPI", action: "Установить" },
-    { name: "remote-example", subtitle: "Удалённый сервер · HTTP", action: "Подключить" },
+    {
+      name: "fetch",
+      subtitle: `Загрузка веб-страниц в виде текста PyPI`,
+      action: "Установить",
+    },
+    { name: "remote-example", subtitle: `Удалённый сервер HTTP`, action: "Подключить" },
   ])("$name offers «$action»", async ({ name, subtitle, action }) => {
     renderApp("/mcp");
 
@@ -137,9 +141,9 @@ describe("MCP catalog", () => {
 
 describe("MCP connected servers", () => {
   it.each([
-    { name: "filesystem", subtitle: "stdio · 6 инструментов" },
-    { name: "github", subtitle: "stdio · 14 инструментов" },
-    { name: "fetch", subtitle: "http · выключен" },
+    { name: "filesystem", subtitle: `stdio 6 инструментов` },
+    { name: "github", subtitle: `stdio 14 инструментов` },
+    { name: "fetch", subtitle: `http выключен` },
   ])("$name shows «$subtitle»", async ({ name, subtitle }) => {
     await openConnected();
 
@@ -161,7 +165,7 @@ describe("MCP connected servers", () => {
 
     await userEvent.click(r.getByRole("button", { name: "Повторить" }));
 
-    expect(await r.findByText("stdio · 3 инструмента")).toBeVisible();
+    expect(await r.findByText(`stdio 3 инструмента`)).toBeVisible();
     expect(synced).toEqual(["postgres"]);
   });
 
@@ -180,7 +184,7 @@ describe("MCP connected servers", () => {
 
     await userEvent.click(r.getByRole("switch", { name: "filesystem" }));
 
-    expect(await r.findByText("stdio · выключен")).toBeVisible();
+    expect(await r.findByText(`stdio выключен`)).toBeVisible();
     expect(r.getByRole("switch", { name: "filesystem" })).not.toBeChecked();
     expect(patches).toEqual([{ enabled: false }]);
   });
@@ -198,7 +202,7 @@ describe("MCP connected servers", () => {
     );
     await openConnected();
     await userEvent.click(await screen.findByText("filesystem", { selector: "span" }));
-    const tools = within(await screen.findByRole("list", { name: "filesystem · инструменты" }));
+    const tools = within(await screen.findByRole("list", { name: "Инструменты filesystem" }));
 
     await userEvent.click(await tools.findByRole("button", { name: "write_file" }));
     expect(tools.getByRole("radio", { name: "Спрашивать" })).toBeChecked();
@@ -306,7 +310,7 @@ describe("MCP connected servers", () => {
     await userEvent.type(sheet.getByLabelText("URL"), "https://mcp.example.com/mcp");
     await userEvent.click(sheet.getByRole("button", { name: "Добавить" }));
 
-    expect(await screen.findByText("http · подключение…")).toBeVisible();
+    expect(await screen.findByText(`http подключение…`)).toBeVisible();
     expect(posted).toEqual([
       { name: "docs", transport: "http", command_or_url: "https://mcp.example.com/mcp" },
     ]);
@@ -332,7 +336,7 @@ describe("MCP connected servers", () => {
     const r = await row("fetch");
 
     await userEvent.click(r.getByRole("switch", { name: "fetch" }));
-    expect(await r.findByText("http · 1 инструмент", {}, { timeout: 3000 })).toBeVisible();
+    expect(await r.findByText(`http 1 инструмент`, {}, { timeout: 3000 })).toBeVisible();
     const afterUp = gets;
     await new Promise((resolve) => setTimeout(resolve, 2200));
 

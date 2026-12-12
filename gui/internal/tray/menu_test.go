@@ -44,8 +44,8 @@ func TestTrayMenuItems(t *testing.T) {
 			name:  "serve running",
 			state: State{Found: true, Running: true, Port: 4000, Theme: ThemeSystem},
 			want: map[ItemID]string{
-				ItemGateway:     "llmhub · шлюз [x]",
-				ItemStatus:      "Работает · 127.0.0.1:4000 [off]",
+				ItemGateway:     "Шлюз llmhub [x]",
+				ItemStatus:      "Работает на 127.0.0.1:4000 [off]",
 				ItemCopyAddress: "Скопировать адрес API",
 				ItemOpenWindow:  "Открыть LLM Hub",
 				ItemOpenBrowser: "Открыть в браузере",
@@ -57,13 +57,13 @@ func TestTrayMenuItems(t *testing.T) {
 		{
 			name:  "serve on another port",
 			state: State{Found: true, Running: true, Port: 4123},
-			want:  map[ItemID]string{ItemStatus: "Работает · 127.0.0.1:4123 [off]"},
+			want:  map[ItemID]string{ItemStatus: "Работает на 127.0.0.1:4123 [off]"},
 		},
 		{
 			name:  "serve stopped",
 			state: State{Found: true, Theme: ThemeDark},
 			want: map[ItemID]string{
-				ItemGateway:     "llmhub · шлюз",
+				ItemGateway:     "Шлюз llmhub",
 				ItemStatus:      "Остановлен [off]",
 				ItemCopyAddress: "Скопировать адрес API [off]",
 				ItemOpenWindow:  "Открыть LLM Hub",
@@ -75,7 +75,7 @@ func TestTrayMenuItems(t *testing.T) {
 			name:  "starting",
 			state: State{Found: true, Switching: true},
 			want: map[ItemID]string{
-				ItemGateway:     "llmhub · шлюз [off]",
+				ItemGateway:     "Шлюз llmhub [off]",
 				ItemStatus:      "Запускается… [off]",
 				ItemCopyAddress: "Скопировать адрес API [off]",
 			},
@@ -84,7 +84,7 @@ func TestTrayMenuItems(t *testing.T) {
 			name:  "stopping",
 			state: State{Found: true, Running: true, Port: 4000, Switching: true},
 			want: map[ItemID]string{
-				ItemGateway: "llmhub · шлюз [off] [x]",
+				ItemGateway: "Шлюз llmhub [off] [x]",
 				ItemStatus:  "Останавливается… [off]",
 			},
 		},
@@ -92,7 +92,7 @@ func TestTrayMenuItems(t *testing.T) {
 			name:  "start failed",
 			state: State{Found: true, Failed: true},
 			want: map[ItemID]string{
-				ItemGateway: "llmhub · шлюз",
+				ItemGateway: "Шлюз llmhub",
 				ItemStatus:  "Не удалось запустить [off]",
 			},
 		},
@@ -100,7 +100,7 @@ func TestTrayMenuItems(t *testing.T) {
 			name:  "llmhub not installed",
 			state: State{},
 			want: map[ItemID]string{
-				ItemGateway:     "llmhub · шлюз [off]",
+				ItemGateway:     "Шлюз llmhub [off]",
 				ItemStatus:      "llmhub не найден [off]",
 				ItemCopyAddress: "Скопировать адрес API [off]",
 				ItemOpenWindow:  "Открыть LLM Hub",
@@ -131,7 +131,7 @@ func TestTrayMenuOrder(t *testing.T) {
 		}
 		got = append(got, it.Label)
 	}
-	want := "llmhub · шлюз|Работает · 127.0.0.1:4000|—|Скопировать адрес API|—|Открыть LLM Hub|Открыть в браузере|—|Тема|—|Завершить"
+	want := "Шлюз llmhub|Работает на 127.0.0.1:4000|—|Скопировать адрес API|—|Открыть LLM Hub|Открыть в браузере|—|Тема|—|Завершить"
 	if strings.Join(got, "|") != want {
 		t.Fatalf("got  %s\nwant %s", strings.Join(got, "|"), want)
 	}

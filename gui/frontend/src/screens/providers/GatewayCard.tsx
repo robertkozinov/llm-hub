@@ -35,7 +35,7 @@ export function GatewayCard({ info }: { info: AppInfo | undefined }) {
   let status = "Остановлен";
   if (pending) status = on ? "Запускается…" : "Останавливается…";
   else if (running && port !== null)
-    status = `Работает · 127.0.0.1:${port} · OpenAI-совместимый API`;
+    status = `Работает на 127.0.0.1:${port}, OpenAI-совместимый API`;
 
   const toggle = (next: boolean) =>
     gatewaySwitch.mutate(next, {

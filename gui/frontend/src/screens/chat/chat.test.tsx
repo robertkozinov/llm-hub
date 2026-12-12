@@ -78,7 +78,7 @@ describe("new chat", () => {
 
     expect(await screen.findByRole("img", { name: "LLM Hub" })).toBeVisible();
     expect(
-      await screen.findByText("2 провайдера · 3 локальные модели · 2 MCP-сервера"),
+      await screen.findByText("2 провайдера, 3 локальные модели, 2 MCP-сервера"),
     ).toBeVisible();
     for (const hint of ["/научный-стиль", "@файл", "⌘K модель"]) {
       expect(screen.getByRole("button", { name: new RegExp(hint) })).toBeVisible();
@@ -205,7 +205,7 @@ describe("conversation", () => {
       ),
     ).toBeVisible();
     const row = within(log).getByRole("button", { name: /filesystem\.read_file/ });
-    expect(row).toHaveTextContent("✓filesystem.read_file docs/api.md · 1,2 КБ");
+    expect(row).toHaveTextContent(`✓filesystem.read_file docs/api.md 1,2 КБ`);
     // The code block may be split into highlighted spans by now.
     expect(log).toHaveTextContent("service Orders {");
     expect(screen.getByRole("heading", { level: 1, name: "REST и gRPC" })).toBeVisible();
@@ -215,9 +215,9 @@ describe("conversation", () => {
 
   it.each([
     { status: "ok" as const, mark: "✓", note: "" },
-    { status: "error" as const, mark: "✗", note: " · ошибка" },
-    { status: "denied" as const, mark: "✗", note: " · отказано" },
-    { status: "timeout" as const, mark: "✗", note: " · нет решения" },
+    { status: "error" as const, mark: "✗", note: ` ошибка` },
+    { status: "denied" as const, mark: "✗", note: ` отказано` },
+    { status: "timeout" as const, mark: "✗", note: ` нет решения` },
   ])(
     "renders tool call row from tool_call/tool_result: $status",
     async ({ status, mark, note }) => {
@@ -243,7 +243,7 @@ describe("conversation", () => {
       const log = await feed();
       await within(log).findByText("Прочитал.");
       const row = within(log).getByRole("button", { name: /filesystem\.read_file README\.md/ });
-      expect(row).toHaveTextContent(`${mark}filesystem.read_file README.md · 300 Б${note}`);
+      expect(row).toHaveTextContent(`${mark}filesystem.read_file README.md 300 Б${note}`);
       expect(row).toHaveAttribute("aria-expanded", "false");
 
       await userEvent.click(row);

@@ -141,7 +141,7 @@ export function SkillEditor({ skill, usage, onCreated, onDelete, onBlocked, onSa
   const meta = skill
     ? [usage === undefined ? null : usageText(usage), changedText(skill.updated_at, new Date())]
         .filter(Boolean)
-        .join(" · ")
+        .join(", ")
     : "Новый навык сохранится, когда у него будут имя и инструкции.";
 
   return (

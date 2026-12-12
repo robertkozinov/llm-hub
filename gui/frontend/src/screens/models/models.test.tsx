@@ -71,28 +71,28 @@ describe("Models screen", () => {
     {
       state: "not downloaded",
       name: "Qwen2.5-Coder-7B-Instruct",
-      subtitle: "Q4_K_M · 4,7 ГБ",
+      subtitle: `Q4_K_M 4,7 ГБ`,
       role: "button",
       action: "Скачать",
     },
     {
       state: "downloading",
       name: "Qwen2.5-Coder-14B-Instruct",
-      subtitle: "Q4_K_M · 9,0 ГБ · загружено 2,1 из 9,0 ГБ",
+      subtitle: `Q4_K_M 9,0 ГБ загружено 2,1 из 9,0 ГБ`,
       role: "button",
       action: "Остановить загрузку",
     },
     {
       state: "installed",
       name: "Qwen2.5-Coder-3B-Instruct",
-      subtitle: "Q4_K_M · 1,9 ГБ · контекст 32k",
+      subtitle: `Q4_K_M 1,9 ГБ контекст 32k`,
       role: "button",
       action: "Установлена",
     },
     {
       state: "too big for the memory",
       name: "Qwen2.5-Coder-32B-Instruct",
-      subtitle: "Q4_K_M · 19,9 ГБ",
+      subtitle: `Q4_K_M 19,9 ГБ`,
       role: "note",
       action: "Недостаточно памяти",
     },
@@ -201,7 +201,7 @@ describe("Models screen", () => {
     await userEvent.click(await screen.findByRole("radio", { name: "Установленные" }));
 
     const r = await row("Qwen2.5-Coder-3B-Instruct");
-    expect(r.getByText("Q4_K_M · 1,9 ГБ · контекст 32k")).toBeVisible();
+    expect(r.getByText(`Q4_K_M 1,9 ГБ контекст 32k`)).toBeVisible();
     expect((await row("Qwen2.5-Coder-14B-Instruct")).getByRole("progressbar")).toBeVisible();
   });
 
