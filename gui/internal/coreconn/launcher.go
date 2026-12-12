@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -33,6 +35,29 @@ type Launcher struct {
 	DataDir      string
 	StartTimeout time.Duration // 0 — defaultStartTimeout
 	StopTimeout  time.Duration // 0 — defaultStopTimeout
+
+	// switching makes Start and Stop one at a time: the window's switch and the menu's may be
+	// pressed together, and two Starts would both see serve not running and launch two.
+	switching sync.Mutex
+
+	clientOnce sync.Once
+	client     *http.Client
+}
+
+// statusClient is one for the launcher's life: the menu checks serve every few seconds, and a
+// client per check would leave its idle connection and goroutines behind each time.
+func (l *Launcher) statusClient() *http.Client {
+	l.clientOnce.Do(func() {
+		l.client = &http.Client{
+			Timeout: statusTimeout,
+			Transport: &http.Transport{
+				Proxy:               nil,
+				MaxIdleConnsPerHost: 1,
+				IdleConnTimeout:     30 * time.Second,
+			},
+		}
+	})
+	return l.client
 }
 
 // FindLLMHub prefers llmhub next to the app binary, then PATH.
@@ -71,17 +96,24 @@ func (l *Launcher) live() (Runfile, bool) {
 	if err != nil {
 		return Runfile{}, false
 	}
+	// A dead pid settles it without the network. A live one may be another process that got
+	// the pid since, so it still goes on to the check below.
+	if rf.PID <= 0 || syscall.Kill(rf.PID, 0) != nil {
+		return Runfile{}, false
+	}
 	req, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:"+strconv.Itoa(rf.Port)+"/api/status", nil)
 	if err != nil {
 		return Runfile{}, false
 	}
 	req.Header.Set("Authorization", "Bearer "+rf.Token)
-	client := http.Client{Timeout: statusTimeout, Transport: &http.Transport{Proxy: nil}}
-	resp, err := client.Do(req)
+	resp, err := l.statusClient().Do(req)
 	if err != nil {
 		return Runfile{}, false
 	}
-	defer resp.Body.Close()
+	defer func() {
+		io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10)) // lets the connection be reused
+		resp.Body.Close()
+	}()
 	var status struct {
 		PID int `json:"pid"`
 	}
@@ -94,6 +126,8 @@ func (l *Launcher) live() (Runfile, bool) {
 // Start runs serve in its own session, so it outlives the app, and waits until it answers.
 // A running serve is left as is.
 func (l *Launcher) Start(ctx context.Context) error {
+	l.switching.Lock()
+	defer l.switching.Unlock()
 	if l.Running() {
 		return nil
 	}
@@ -147,6 +181,8 @@ func (l *Launcher) Start(ctx context.Context) error {
 // no live serve confirms is stale, and its pid may belong to another process by now, so it
 // gets no signal.
 func (l *Launcher) Stop() error {
+	l.switching.Lock()
+	defer l.switching.Unlock()
 	rf, ok := l.live()
 	if !ok {
 		return nil

@@ -11,8 +11,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -40,6 +42,11 @@ func fakeServe(args []string) int {
 	if _, err := os.Stat(filepath.Join(*dataDir, "fail")); err == nil {
 		fmt.Fprintln(os.Stderr, "address already in use")
 		return 1
+	}
+	// Every started serve leaves its pid here, so a test can count the processes.
+	if f, err := os.OpenFile(filepath.Join(*dataDir, "starts"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+		fmt.Fprintln(f, os.Getpid())
+		f.Close()
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -188,6 +195,86 @@ func TestLauncherIgnoresStaleRunfile(t *testing.T) {
 			}
 			// Reaching this line means the test process was not sent SIGTERM.
 		})
+	}
+}
+
+// The menu asks Running every few seconds for as long as the app lives: the checks must not
+// pile up connections or goroutines.
+func TestLauncherRunningDoesNotLeak(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"pid":%d}`, os.Getpid())
+	}))
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	rf, _ := json.Marshal(Runfile{PID: os.Getpid(), Port: srv.Listener.Addr().(*net.TCPAddr).Port, Token: "t"})
+	if err := os.WriteFile(filepath.Join(dir, "serve.json"), rf, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l := &Launcher{Bin: os.Args[0], DataDir: dir}
+	if !l.Running() { // warms up the one connection the launcher keeps
+		t.Fatal("serve is not reported running")
+	}
+	before := runtime.NumGoroutine()
+
+	for range 100 {
+		if !l.Running() {
+			t.Fatal("serve is not reported running")
+		}
+	}
+
+	if grown := runtime.NumGoroutine() - before; grown > 5 {
+		t.Fatalf("100 checks left %d more goroutines", grown)
+	}
+}
+
+// A serve.json of a dead process is stale without asking its port: the port may be taken by
+// anything by now, and a check over HTTP costs up to a second.
+func TestLauncherDeadPidIsNotAsked(t *testing.T) {
+	asked := make(chan struct{}, 10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- struct{}{}
+		fmt.Fprintf(w, `{"pid":%d}`, os.Getpid())
+	}))
+	t.Cleanup(srv.Close)
+	dead := exec.Command("/usr/bin/true")
+	if err := dead.Run(); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	rf, _ := json.Marshal(Runfile{PID: dead.Process.Pid, Port: srv.Listener.Addr().(*net.TCPAddr).Port, Token: "t"})
+	if err := os.WriteFile(filepath.Join(dir, "serve.json"), rf, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l := &Launcher{Bin: os.Args[0], DataDir: dir}
+
+	if l.Running() {
+		t.Fatal("a dead serve is reported running")
+	}
+	if len(asked) != 0 {
+		t.Fatal("the port of a dead serve was asked")
+	}
+}
+
+// The window's switch and the menu may start serve at the same moment.
+func TestLauncherConcurrentStartRunsOneServe(t *testing.T) {
+	l := &Launcher{Bin: os.Args[0], DataDir: t.TempDir()}
+	t.Cleanup(func() { l.Stop() })
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { errs <- l.Start(ctx) }()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+	}
+
+	starts, _ := os.ReadFile(filepath.Join(l.DataDir, "starts"))
+	if n := strings.Count(string(starts), "\n"); n != 1 {
+		t.Fatalf("%d serve processes started, want 1", n)
 	}
 }
 

@@ -156,7 +156,9 @@ func webMode(app *application.App, assets fs.FS, launcher *coreconn.Launcher, ad
 }
 
 func apiHandler(mode string, launcher *coreconn.Launcher) http.Handler {
-	app := appapi.Handler(appapi.Deps{Mode: mode, Launcher: launcher, MemoryBytes: sysmem.Total})
+	// BrowserManager needs no running app (it calls `open`), so the --web mode without a
+	// Wails app opens links the same way.
+	app := appapi.Handler(appapi.Deps{Mode: mode, Launcher: launcher, MemoryBytes: sysmem.Total, Browser: &application.BrowserManager{}})
 	core := proxy.New(func() (coreconn.Runfile, error) { return coreconn.ReadRunfile(launcher.DataDir) })
 	mux := http.NewServeMux()
 	mux.Handle("/app/", app)

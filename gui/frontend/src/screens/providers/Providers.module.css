@@ -1,0 +1,230 @@
+/* Figure 9, measured at 1 pt = 2 px of the figure. */
+.screen {
+  padding: var(--content-pad-top) var(--content-pad-x) 24px;
+}
+
+/* The gateway card: 63 pt high, the icon 16 pt from the left edge. */
+.gateway {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+}
+
+.gatewayRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 61px;
+  padding: 10px 15px 10px 16px;
+}
+
+.gatewayOn,
+.gatewayOff {
+  display: flex;
+  flex: none;
+}
+
+.gatewayOn {
+  color: var(--success);
+}
+
+.gatewayOff {
+  color: var(--warning);
+}
+
+.gatewayText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.gatewayTitle {
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.gatewayStatus {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gateway .error {
+  margin: 0;
+  padding: 0 16px 10px 52px;
+}
+
+/* 37 pt from the card to the first list and between the lists, captions included. */
+.lists {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+/* Figure 9: the dot centred 18 pt and the name 34 pt from the list's edge. Row's slot for an
+   icon is 18 pt wide; a dot needs 8. */
+.lists li > span:first-child {
+  width: 8px;
+  margin-left: -1px; /* the figure measures from the list's border, not from inside it */
+}
+
+.dot {
+  display: flex;
+}
+
+.absent {
+  color: var(--text-muted);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+}
+
+.error {
+  margin-top: 12px;
+  color: var(--error);
+}
+
+/* The sheet of figure 10. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.input,
+.secret input {
+  width: 100%;
+  height: 35px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  outline: none;
+  background: var(--bg-input);
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+}
+
+.input:focus,
+.secret input:focus {
+  border-color: var(--link);
+  box-shadow: 0 0 0 1px var(--link);
+}
+
+.secret input[aria-invalid="true"] {
+  border-color: var(--error);
+  box-shadow: 0 0 0 1px var(--error);
+}
+
+.secret {
+  position: relative;
+}
+
+/* The field's own bullets are hidden; the mask over it shows the prefix and bullets. */
+.secret input {
+  color: transparent;
+  caret-color: var(--text-strong);
+  letter-spacing: 0.06em;
+}
+
+.mask {
+  position: absolute;
+  inset: 1px 13px 1px 13px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  letter-spacing: 0.06em;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.checking {
+  color: var(--text-muted);
+}
+
+.valid {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--success);
+}
+
+.form .error {
+  margin-top: 0;
+}
+
+/* The context menu of a provider row: a macOS menu. */
+.menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 180px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-sheet);
+}
+
+.menuItem {
+  display: block;
+  width: 100%;
+  padding: 4px 10px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-strong);
+  font-size: var(--fs-ui);
+  text-align: left;
+}
+
+.menuItem:hover,
+.menuItem:focus-visible {
+  outline: none;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Instead of the screen when llmhub is not installed. */
+.missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 40px;
+  text-align: center;
+}
+
+.missing h2 {
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.missing p {
+  max-width: 440px;
+  color: var(--text-muted);
+}
+
+.missing code {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  user-select: all;
+}

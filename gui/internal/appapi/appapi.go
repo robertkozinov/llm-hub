@@ -1,11 +1,15 @@
 // Package appapi is what only the app knows, served under /app/*: desktop or web mode,
-// the Mac's memory, and starting or stopping llmhub serve (the gateway switch).
+// the Mac's memory, starting or stopping llmhub serve (the gateway switch) and opening
+// a link in the system browser.
 package appapi
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/robertkozinov/llm-hub/gui/internal/apierr"
@@ -15,6 +19,9 @@ const (
 	ModeDesktop = "desktop"
 	ModeWeb     = "web"
 )
+
+// The same limit as the core's /api bodies (api.md, section 1).
+const maxBody = 64 << 10
 
 // The longest the gateway switch waits for serve; the launcher has its own, shorter, limits.
 const gatewayTimeout = 30 * time.Second
@@ -28,10 +35,16 @@ type Launcher interface {
 	Found() bool
 }
 
+// Browser is the system browser; the app's own in the app, a fake in tests.
+type Browser interface {
+	OpenURL(url string) error
+}
+
 type Deps struct {
 	Mode        string // ModeDesktop or ModeWeb
 	Launcher    Launcher
 	MemoryBytes func() uint64
+	Browser     Browser
 }
 
 type info struct {
@@ -81,10 +94,59 @@ func Handler(deps Deps) http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("POST /app/open-url", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			URL string `json:"url"`
+		}
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+		dec.DisallowUnknownFields()
+		err := dec.Decode(&body)
+		if err == nil && dec.More() {
+			err = errors.New("more than one JSON value")
+		}
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			apierr.Write(w, http.StatusRequestEntityTooLarge, "request_too_large", "the body is over 64 KB")
+			return
+		}
+		if err != nil {
+			apierr.Write(w, http.StatusBadRequest, "invalid_json", "the body is not {\"url\": \"...\"}")
+			return
+		}
+		if !webURL(body.URL) {
+			writeParamError(w, "invalid_parameter", "url must be an absolute http or https address", "url")
+			return
+		}
+		if err := deps.Browser.OpenURL(body.URL); err != nil {
+			apierr.Write(w, http.StatusBadGateway, "open_url_failed", err.Error())
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("/app/", func(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusNotFound, "unknown_url", "unknown path or method: "+r.Method+" "+r.URL.Path)
 	})
 	return mux
+}
+
+// webURL: only pages go to the system browser. Other schemes would let a link in a model's
+// answer or an MCP tool's text start local programs (file:, custom app schemes).
+func webURL(raw string) bool {
+	u, err := url.Parse(raw)
+	// user:password@ in a link makes it look like one site while it opens another.
+	if err != nil || u.Host == "" || u.User != nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	return scheme == "http" || scheme == "https"
+}
+
+// writeParamError is apierr.Write with the param of api.md, section 1.
+func writeParamError(w http.ResponseWriter, code, message, param string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusBadRequest)
+	json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{
+		"message": message, "type": "invalid_request_error", "code": code, "param": param,
+	}})
 }
 
 // desktopOnly: a browser tab must not be able to stop the gateway it is served through,
