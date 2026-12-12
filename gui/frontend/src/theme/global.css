@@ -55,7 +55,9 @@ a {
   text-decoration: none;
 }
 
-:focus-visible {
+/* Zero specificity: a field that draws its own focus (the chat input, search, sheets) turns this off
+   with a plain class rule, which would otherwise tie with this one and lose on source order. */
+:where(:focus-visible) {
   outline: 2px solid var(--link);
   outline-offset: 1px;
 }
