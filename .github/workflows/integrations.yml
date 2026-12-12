@@ -1,0 +1,47 @@
+# Integrations service checks. Runs only on changes to integrations/ or this file, so core/ and gui/ are not affected.
+name: integrations
+
+on:
+  push:
+    paths:
+      - "integrations/**"
+      - ".github/workflows/integrations.yml"
+  pull_request:
+    paths:
+      - "integrations/**"
+      - ".github/workflows/integrations.yml"
+
+defaults:
+  run:
+    working-directory: integrations
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: integrations/uv.lock
+
+      - name: uv sync
+        run: uv sync --locked
+
+      - name: ruff format
+        run: uv run ruff format --check
+
+      - name: ruff check
+        run: uv run ruff check
+
+      - name: mypy
+        run: uv run mypy
+
+      - name: pytest
+        run: uv run pytest

@@ -1,0 +1,47 @@
+import sys
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Self
+
+
+class SettingsError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Settings:
+    core_url: str
+    core_token: str = field(repr=False)
+    data_dir: Path
+    host: str = "127.0.0.1"
+    port: int = 4100
+    registry_url: str = "https://registry.modelcontextprotocol.io"
+    hf_endpoint: str = "https://huggingface.co"
+    ollama_url: str = "http://127.0.0.1:11434"
+    # Under the core's 2-minute timeout for connect, so the service answers with its
+    # own error and kills the process instead of the core giving up first.
+    connect_timeout_s: float = 110
+    catalog_refresh_interval_s: float = 86400
+    status_min_interval_s: float = 1.0
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str], *, platform: str = sys.platform) -> Self:
+        missing = [name for name in ("LLMHUB_URL", "LLMHUB_TOKEN") if not env.get(name)]
+        if missing:
+            raise SettingsError(
+                f"{', '.join(missing)} not set: the service is started by `llmhub serve`"
+            )
+        return cls(
+            core_url=env["LLMHUB_URL"],
+            core_token=env["LLMHUB_TOKEN"],
+            data_dir=_data_dir(Path(env["HOME"]) if env.get("HOME") else Path.home(), platform),
+        )
+
+
+# The core does not pass its data dir to the service, so the service keeps its files
+# under the core's default one (api.md section 1).
+def _data_dir(home: Path, platform: str) -> Path:
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / "LLM Hub" / "integrations"
+    return home / ".config" / "llmhub" / "integrations"
