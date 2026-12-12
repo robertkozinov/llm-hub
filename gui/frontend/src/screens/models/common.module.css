@@ -1,0 +1,21 @@
+.banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 var(--content-pad-x);
+  color: var(--text);
+  text-align: center;
+}
+
+.bannerIcon {
+  color: var(--warning);
+}
+
+.error {
+  margin: 0 0 10px 4px;
+  color: var(--error);
+  font-size: var(--fs-caption);
+}
