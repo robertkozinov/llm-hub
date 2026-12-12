@@ -4,6 +4,7 @@ import { api, ApiError } from "../../api/client";
 import type { CatalogEntry, McpServer, McpTransport, NewMcpServer } from "../../api/types";
 import { errorText } from "../../i18n";
 import { Button } from "../../ui/Button";
+import { ErrorLine } from "../../ui/ErrorLine";
 import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
 import { SERVER_NAME, shortName, suggestedName } from "./names";
@@ -181,11 +182,7 @@ export function ServerSheet({ mode, onClose, onDone }: Props) {
               : "Значения хранятся в связке ключей и не показываются."}
           </span>
         </div>
-        {error && !nameError && (
-          <p className={styles.fieldError} role="alert">
-            {errorText(error)}
-          </p>
-        )}
+        <ErrorLine error={!nameError && error} className={styles.sheetError} />
       </form>
     </Sheet>
   );

@@ -1,6 +1,7 @@
-// Package proxy forwards the GUI's /api and /v1 requests to llmhub serve with the service
-// password. The page never sees the password, and the core's closed CORS does not matter
-// because the page talks to its own origin.
+// Package proxy forwards the GUI's /api requests to llmhub serve with the service password
+// (/v1 is not forwarded: other programs use serve with their own gateway password). The page
+// never sees the password, and the core's closed CORS does not matter because the page talks
+// to its own origin.
 package proxy
 
 import (
@@ -16,7 +17,7 @@ import (
 	"github.com/robertkozinov/llm-hub/gui/internal/coreconn"
 )
 
-// MaxBody is the largest body the core takes (/v1 and chat messages, api.md section 1).
+// MaxBody is the largest body the core takes (chat messages, api.md section 1).
 // Bodies are buffered so a request can be repeated after a 401.
 const MaxBody = 32 << 20
 

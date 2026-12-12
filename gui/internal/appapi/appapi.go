@@ -62,9 +62,10 @@ type gateway struct {
 func Handler(deps Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /app/info", func(w http.ResponseWriter, r *http.Request) {
-		gw := gateway{Running: deps.Launcher.Running()}
+		// One check of serve: two (Running, then Port) could disagree if serve stops between them.
+		var gw gateway
 		if port := deps.Launcher.Port(); port != 0 {
-			gw.Port = &port
+			gw = gateway{Running: true, Port: &port}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(info{

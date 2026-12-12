@@ -330,3 +330,54 @@ func TestListenRefusesNonLoopback(t *testing.T) {
 		t.Fatal("Listen accepted a non-loopback address")
 	}
 }
+
+// The page renders models' answers and MCP texts: a policy without inline scripts and with
+// requests only to its own origin keeps an injected script from running or sending data out.
+func TestPagesCarryCSP(t *testing.T) {
+	want := "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
+	plain := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "page") })
+	tests := []struct {
+		name string
+		h    http.Handler
+		path string
+	}{
+		{name: "web mode, index", h: newServer(&fakeCore{}), path: "/"},
+		{name: "web mode, client route", h: newServer(&fakeCore{}), path: "/providers"},
+		{name: "web mode, asset", h: newServer(&fakeCore{}), path: "/assets/app.js"},
+		{name: "window's asset handler", h: WithCSP(plain), path: "/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			tt.h.ServeHTTP(rec, request{target: tt.path}.build(""))
+
+			if got := rec.Header().Get("Content-Security-Policy"); got != want {
+				t.Fatalf("Content-Security-Policy = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// Every menu click makes a new session; the oldest ones stop working instead of piling up for
+// the app's whole life.
+func TestOnlyRecentSessionsAreKept(t *testing.T) {
+	core := &fakeCore{}
+	srv := newServer(core)
+	first := login(t, srv)
+	var last string
+	for range MaxSessions {
+		last = login(t, srv)
+	}
+	call := func(session string) int {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, request{target: "/api/providers", cookie: true, header: gui}.build(session))
+		return rec.Code
+	}
+
+	if code := call(first); code != http.StatusUnauthorized {
+		t.Fatalf("the oldest session: %d, want 401", code)
+	}
+	if code := call(last); code != http.StatusOK {
+		t.Fatalf("the newest session: %d, want 200", code)
+	}
+}

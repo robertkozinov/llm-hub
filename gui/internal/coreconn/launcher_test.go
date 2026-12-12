@@ -139,6 +139,70 @@ func TestLauncherStartFailsWhenServeExits(t *testing.T) {
 	}
 }
 
+// serve's output goes to <data-dir>/serve.log and stays there: it is the only trace of why
+// serve failed later, after Start returned. A log grown past its limit is moved aside once.
+func TestLauncherServeLog(t *testing.T) {
+	big := strings.Repeat("old line\n", (5<<20)/len("old line\n")+1)
+	tests := []struct {
+		name        string
+		before      string // serve.log of earlier runs; "" — none
+		wantLog     string // what serve.log must contain after the failed start
+		wantRotated string // what serve.log.1 must hold; "" — it must not exist
+	}{
+		{name: "no log yet", wantLog: "address already in use\n"},
+		{name: "a small log is appended to", before: "earlier run\n", wantLog: "earlier run\naddress already in use\n"},
+		{name: "a log over 5 MB is moved to serve.log.1", before: big, wantLog: "address already in use\n", wantRotated: big},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "fail"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			logPath := filepath.Join(dir, "serve.log")
+			if tt.before != "" {
+				if err := os.WriteFile(logPath, []byte(tt.before), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			l := &Launcher{Bin: os.Args[0], DataDir: dir}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+
+			err := l.Start(ctx)
+
+			if err == nil {
+				t.Fatal("Start succeeded although serve exited")
+			}
+			// Only this run's output explains this failure.
+			if strings.Contains(err.Error(), "earlier run") || strings.Contains(err.Error(), "old line") {
+				t.Fatalf("error %q carries output of an earlier run", err)
+			}
+			data, readErr := os.ReadFile(logPath)
+			if readErr != nil {
+				t.Fatalf("serve.log: %v", readErr)
+			}
+			if string(data) != tt.wantLog {
+				t.Fatalf("serve.log = %.200q (%d bytes), want %q", data, len(data), tt.wantLog)
+			}
+			info, _ := os.Stat(logPath)
+			if perm := info.Mode().Perm(); perm != 0o600 {
+				t.Fatalf("serve.log mode %o, want 600", perm)
+			}
+			rotated, rotErr := os.ReadFile(logPath + ".1")
+			if tt.wantRotated == "" {
+				if !os.IsNotExist(rotErr) {
+					t.Fatalf("serve.log.1 exists: %v", rotErr)
+				}
+				return
+			}
+			if string(rotated) != tt.wantRotated {
+				t.Fatalf("serve.log.1 holds %d bytes, want the old log of %d", len(rotated), len(tt.wantRotated))
+			}
+		})
+	}
+}
+
 func TestLauncherStopWhenNotRunning(t *testing.T) {
 	l := &Launcher{Bin: os.Args[0], DataDir: t.TempDir()}
 	if err := l.Stop(); err != nil {

@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import type { Conversation, Model } from "../../api/types";
 import { Icon } from "../../ui/Icon";
-import { useClickOutside } from "./useClickOutside";
+import { useClickOutside } from "../../ui/useClickOutside";
 import styles from "./Chat.module.css";
 
 const date = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });

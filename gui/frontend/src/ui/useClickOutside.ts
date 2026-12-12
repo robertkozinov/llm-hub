@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from "react";
 
-/** Closes a pop-up of the title bar when the user clicks anywhere else. */
+/** Closes a pop-up (a menu of the title bar, a context menu) when the user clicks anywhere else. */
 export function useClickOutside(
   root: RefObject<HTMLElement | null>,
   open: boolean,

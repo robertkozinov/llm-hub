@@ -25,7 +25,7 @@
 
 .title {
   color: var(--text-strong);
-  font-size: 15px;
+  font-size: var(--fs-heading);
   font-weight: 600;
 }
 

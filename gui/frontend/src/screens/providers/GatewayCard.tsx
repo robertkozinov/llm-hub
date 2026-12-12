@@ -1,11 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useGatewaySwitch, type AppInfo } from "../../api/app";
-import { errorText } from "../../i18n";
 import { Button } from "../../ui/Button";
+import { ErrorLine } from "../../ui/ErrorLine";
 import { Icon } from "../../ui/Icon";
 import { Toggle } from "../../ui/Toggle";
-import { providersKey } from "./api";
 import { copyText, gatewayAddress } from "./text";
 import styles from "./Providers.module.css";
 
@@ -17,7 +15,6 @@ const COPIED_FOR_MS = 1500;
  * the switch there).
  */
 export function GatewayCard({ info }: { info: AppInfo | undefined }) {
-  const queryClient = useQueryClient();
   const gatewaySwitch = useGatewaySwitch();
   const [copied, setCopied] = useState(false);
 
@@ -37,11 +34,7 @@ export function GatewayCard({ info }: { info: AppInfo | undefined }) {
   else if (running && port !== null)
     status = `Работает на 127.0.0.1:${port}, OpenAI-совместимый API`;
 
-  const toggle = (next: boolean) =>
-    gatewaySwitch.mutate(next, {
-      // Lists of the core answer core_not_running while serve is down.
-      onSettled: () => queryClient.invalidateQueries({ queryKey: providersKey }),
-    });
+  const toggle = (next: boolean) => gatewaySwitch.mutate(next);
 
   return (
     <section className={styles.gateway} aria-label="Шлюз">
@@ -66,11 +59,7 @@ export function GatewayCard({ info }: { info: AppInfo | undefined }) {
           <Toggle label="Шлюз" checked={on} disabled={pending} onChange={toggle} />
         )}
       </div>
-      {gatewaySwitch.error && !pending && (
-        <p className={styles.error} role="alert">
-          {errorText(gatewaySwitch.error)}
-        </p>
-      )}
+      <ErrorLine error={!pending && gatewaySwitch.error} className={styles.gatewayError} />
     </section>
   );
 }

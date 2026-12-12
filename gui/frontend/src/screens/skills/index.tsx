@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { Skill } from "../../api/types";
 import { ScreenToolbar } from "../../app/Toolbar";
-import { errorText } from "../../i18n";
 import { Button } from "../../ui/Button";
+import { ErrorLine } from "../../ui/ErrorLine";
 import { Sheet } from "../../ui/Sheet";
-import { SKILL_USAGE, SKILLS, deleteSkill, dropSkill, listSkills, skillUsage } from "./api";
+import { skillUsageKey, useSkills } from "../../api/queries";
+import { deleteSkill, dropSkill, skillUsage } from "./api";
 import { SkillEditor } from "./SkillEditor";
 import styles from "./Skills.module.css";
 
@@ -16,8 +17,8 @@ const MINUTE = 60_000;
 /** Figure 14: skills on the left, the open one on the right. */
 export default function SkillsScreen() {
   const queryClient = useQueryClient();
-  const skills = useQuery({ queryKey: SKILLS, queryFn: listSkills });
-  const usage = useQuery({ queryKey: SKILL_USAGE, queryFn: skillUsage, staleTime: MINUTE });
+  const skills = useSkills();
+  const usage = useQuery({ queryKey: skillUsageKey, queryFn: skillUsage, staleTime: MINUTE });
   const [selected, setSelected] = useState<Selection>(null);
   // A new skill keeps its editor after it is created: the editor's key is the draft's number.
   const [draft, setDraft] = useState({ n: 0, id: null as number | null });
@@ -68,11 +69,7 @@ export default function SkillsScreen() {
           <Button variant="icon" icon="plus" aria-label="Новый навык" onClick={() => open("new")} />
         }
       />
-      {(skills.isError || saveError) && (
-        <p role="alert" className={styles.screenError}>
-          {saveError ?? errorText(skills.error)}
-        </p>
-      )}
+      <ErrorLine error={saveError ?? skills.error} className={styles.screenError} />
       <div className={styles.screen}>
         {skills.isSuccess && (
           <ul className={styles.list} aria-label="Навыки">
@@ -138,11 +135,7 @@ export default function SkillsScreen() {
             </>
           }
         >
-          {remove.isError && (
-            <p role="alert" className={styles.error}>
-              {errorText(remove.error)}
-            </p>
-          )}
+          <ErrorLine error={remove.error} className={styles.sheetError} />
         </Sheet>
       )}
     </>

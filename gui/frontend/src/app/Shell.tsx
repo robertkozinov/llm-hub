@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Outlet, useNavigate } from "react-router";
+import { useFollowGateway } from "../api/app";
 import { Icon } from "../ui/Icon";
 import { SheetHost } from "../ui/Sheet";
+import { LLMHubMissing } from "./LLMHubMissing";
 import { Sidebar } from "./Sidebar";
 import { StatusBarProvider, StatusBarSlot } from "./StatusBar";
 import { ToolbarProvider, ToolbarSlot } from "./Toolbar";
@@ -15,6 +17,7 @@ export function Shell() {
   const [sidebar, setSidebar] = useState(true);
   const [windowEl, setWindowEl] = useState<HTMLDivElement | null>(null);
   const navigate = useNavigate();
+  const info = useFollowGateway();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -53,7 +56,7 @@ export function Shell() {
               {sidebar && <Sidebar />}
               <main className={styles.main}>
                 <div className={styles.screen}>
-                  <Outlet />
+                  {info.data?.llmhub_found === false ? <LLMHubMissing /> : <Outlet />}
                 </div>
                 <StatusBarSlot />
               </main>

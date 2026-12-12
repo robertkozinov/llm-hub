@@ -80,7 +80,7 @@ func runDesktop(assets fs.FS, launcher *coreconn.Launcher, webAddr string) {
 		Name:        "LLM Hub",
 		Description: "Local gateway to cloud and local models",
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler: assetHandler(assets),
 			Middleware: func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if webserver.IsAPI(r.URL.Path) {
@@ -126,6 +126,16 @@ func runDesktop(assets fs.FS, launcher *coreconn.Launcher, webAddr string) {
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// assetHandler serves the built interface with the page's CSP. Under `wails3 dev` the same
+// handler proxies the Vite dev server, whose inline React Refresh preamble the policy would block.
+func assetHandler(assets fs.FS) http.Handler {
+	files := application.AssetFileServerFS(assets)
+	if os.Getenv("FRONTEND_DEVSERVER_URL") != "" {
+		return files
+	}
+	return webserver.WithCSP(files)
 }
 
 // webMode returns the menu action "Open in browser": the web server is started inside this

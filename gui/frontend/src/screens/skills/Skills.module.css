@@ -176,5 +176,8 @@
 
 .screenError {
   padding: var(--content-pad-top) var(--content-pad-x) 0;
-  color: var(--error);
+}
+
+.sheetError {
+  margin-top: var(--error-gap);
 }

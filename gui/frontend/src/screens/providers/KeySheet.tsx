@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import type { AddProviderKey, AddProviderKeyResult, Provider } from "../../api/types";
-import { errorText } from "../../i18n";
 import { Button } from "../../ui/Button";
+import { ErrorLine } from "../../ui/ErrorLine";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { useSaveKey } from "./api";
@@ -126,11 +126,7 @@ function KeyCheck({ pending, result }: { pending: boolean; result: Result }) {
     );
   }
   if (result?.error !== undefined) {
-    return (
-      <p className={styles.error} role="alert">
-        {errorText(result.error)}
-      </p>
-    );
+    return <ErrorLine error={result.error} className={styles.error} />;
   }
   return null;
 }

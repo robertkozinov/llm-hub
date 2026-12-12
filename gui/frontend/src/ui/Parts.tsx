@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import styles from "./Parts.module.css";
 
-export type Tone = "muted" | "text" | "link" | "accent" | "success" | "warning" | "error";
+export type Tone = "muted" | "text" | "link" | "accent" | "success" | "warning" | "error" | "skill";
 export type Part = readonly [ReactNode, Tone] | false | null | undefined | 0 | "";
 
 /**

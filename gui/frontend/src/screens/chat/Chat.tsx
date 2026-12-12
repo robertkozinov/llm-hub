@@ -13,6 +13,7 @@ import type {
 import { ScreenStatusBar } from "../../app/StatusBar";
 import { ScreenToolbar } from "../../app/Toolbar";
 import { errorText } from "../../i18n";
+import { Parts } from "../../ui/Parts";
 import { ChatInfo } from "./ChatInfo";
 import { AttachError, prepareFiles, type PreparedFile } from "./attachments";
 import { Composer } from "./Composer";
@@ -31,13 +32,8 @@ import {
 import { Feed } from "./Feed";
 import { ModelPicker } from "./ModelPicker";
 import { NewChat } from "./NewChat";
-import {
-  conversationsKey,
-  useConversation,
-  useConversations,
-  useModels,
-  useSkills,
-} from "./queries";
+import { skillUsageKey, useSkills } from "../../api/queries";
+import { conversationsKey, useConversation, useConversations, useModels } from "./queries";
 import styles from "./Chat.module.css";
 
 function messageContent(text: string, files: PreparedFile[]): MessageContent | null {
@@ -147,6 +143,8 @@ export function Chat({ initialId, chatKey }: Props) {
 
   const refreshList = () =>
     queryClient.invalidateQueries({ queryKey: conversationsKey, exact: true });
+  // The skills screen counts the chats of each skill.
+  const refreshSkillUsage = () => queryClient.invalidateQueries({ queryKey: skillUsageKey });
 
   const patchChat = async (target: number, change: ConversationPatch) => {
     const updated = await api<Conversation>(`/api/conversations/${target}`, {
@@ -155,6 +153,7 @@ export function Chat({ initialId, chatKey }: Props) {
     });
     setPatched(updated);
     void refreshList();
+    if ("skill_id" in change) void refreshSkillUsage();
   };
 
   const patch = (change: ConversationPatch) =>
@@ -215,6 +214,7 @@ export function Chat({ initialId, chatKey }: Props) {
         setCreated(made);
         setId(made.id);
         void refreshList();
+        if (made.skill_id !== null) void refreshSkillUsage();
         void navigate(`/chat/${made.id}`, { state: { chatKey } });
       }
       const events = streamEvents(
@@ -327,14 +327,16 @@ export function Chat({ initialId, chatKey }: Props) {
       />
       {id !== null && (
         <ScreenStatusBar>
-          <span className={styles.status}>{model.split("/")[0]}</span>
-          {contextPercent !== null && (
-            <span className={styles.status}>контекст {contextPercent}%</span>
-          )}
-          {skill && <span className={`${styles.status} ${styles.skill}`}>/{skill.name}</span>}
-          {turn.running && turn.calls > 0 && (
-            <span className={`${styles.status} ${styles.agent}`}>агентный режим</span>
-          )}
+          <span className={styles.status}>
+            <Parts
+              items={[
+                [model.split("/")[0], "text"],
+                contextPercent !== null && [`контекст ${contextPercent}%`, "muted"],
+                skill && [`/${skill.name}`, "skill"],
+                turn.running && turn.calls > 0 && ["агентный режим", "warning"],
+              ]}
+            />
+          </span>
           <span className={`${styles.status} ${styles.shortcut}`}>
             {turn.running ? "Esc остановить" : "⌘↩ отправить"}
           </span>

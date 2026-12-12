@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, apiList, isUnavailable } from "../../api/client";
 import type { CatalogEntry, McpServer } from "../../api/types";
 import { ScreenToolbar } from "../../app/Toolbar";
@@ -12,13 +12,18 @@ import { Segmented } from "../../ui/Segmented";
 import { ErrorLine } from "../../ui/ErrorLine";
 import { IntegrationsBanner } from "../../ui/IntegrationsBanner";
 import { useDebounced } from "../../ui/useDebounced";
-import { ConnectedServers, serversKey } from "./ConnectedServers";
+import { mcpServersKey, useMcpServers } from "../../api/queries";
+import { ConnectedServers } from "./ConnectedServers";
 import { iconFor, packageLabel, shortName } from "./names";
 import { ServerSheet, type SheetMode } from "./ServerSheet";
 import styles from "./Mcp.module.css";
 import { Parts } from "../../ui/Parts";
 
 type View = "catalog" | "connected";
+
+const CATALOG_REFRESH_MS = 3000;
+/** The service fills an empty catalog in the background, minutes on its first start. */
+const EMPTY_CATALOG_POLL_MS = 10_000;
 
 /** A server is still connecting while it is on but neither running nor failed. */
 function connecting(s: McpServer): boolean {
@@ -31,26 +36,20 @@ export default function McpScreen() {
   const debounced = useDebounced(query.trim(), 300);
   const [sheet, setSheet] = useState<SheetMode | null>(null);
   // Only servers changed from this screen are polled for: after a restart of serve every server
-  // is "stopped" until used, and that is not worth a request a second.
-  const [watched, setWatched] = useState<ReadonlySet<string>>(new Set());
+  // is "stopped" until used, and that is not worth a request a second. A ref, not state: the
+  // poll interval is read by the query on each answer, nothing on screen depends on it.
+  const watched = useRef(new Set<string>());
   const queryClient = useQueryClient();
 
-  const servers = useQuery({
-    queryKey: serversKey,
-    queryFn: async () => {
-      const data = await apiList<McpServer>("/api/mcp/servers");
+  const servers = useMcpServers({
+    refetchInterval: (data = []) => {
       // A server that came up or failed is no longer waited for, even if it stops later.
-      setWatched((names) => {
-        const still = [...names].filter((name) => {
-          const s = data.find((x) => x.name === name);
-          return s !== undefined && connecting(s);
-        });
-        return still.length === names.size ? names : new Set(still);
-      });
-      return data;
+      for (const name of watched.current) {
+        const s = data.find((x) => x.name === name);
+        if (!s || !connecting(s)) watched.current.delete(name);
+      }
+      return watched.current.size > 0 ? 1000 : false;
     },
-    refetchInterval: (q) =>
-      q.state.data?.some((s) => watched.has(s.name) && connecting(s)) ? 1000 : false,
   });
   const catalog = useQuery({
     queryKey: ["mcp", "catalog", debounced],
@@ -60,16 +59,19 @@ export default function McpScreen() {
       ),
     enabled: view === "catalog",
     placeholderData: keepPreviousData,
+    refetchInterval: (q) =>
+      !debounced && q.state.data?.length === 0 ? EMPTY_CATALOG_POLL_MS : false,
   });
 
   const putServer = useCallback(
     (server: McpServer) => {
-      queryClient.setQueryData<McpServer[]>(serversKey, (old = []) =>
+      // Watched first: the cache update below makes the query read the poll interval.
+      if (connecting(server)) watched.current.add(server.name);
+      queryClient.setQueryData<McpServer[]>(mcpServersKey, (old = []) =>
         old.some((s) => s.name === server.name)
           ? old.map((s) => (s.name === server.name ? server : s))
           : [...old, server].sort((a, b) => a.name.localeCompare(b.name)),
       );
-      if (connecting(server)) setWatched((names) => new Set(names).add(server.name));
     },
     [queryClient],
   );
@@ -85,14 +87,22 @@ export default function McpScreen() {
       void queryClient.invalidateQueries({ queryKey: ["mcp", "tools", server.name] });
     },
     // A failed connect leaves the reason in the server's last_error.
-    onError: () => queryClient.invalidateQueries({ queryKey: serversKey }),
+    onError: () => queryClient.invalidateQueries({ queryKey: mcpServersKey }),
   });
 
+  // The service sends the new catalog to the core in the background; ask again a bit later.
+  const [refreshed, setRefreshed] = useState(0);
+  useEffect(() => {
+    if (refreshed === 0) return;
+    const timer = setTimeout(
+      () => void queryClient.invalidateQueries({ queryKey: ["mcp", "catalog"] }),
+      CATALOG_REFRESH_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [refreshed, queryClient]);
   const refresh = useMutation({
     mutationFn: () => api<unknown>("/api/mcp/catalog/refresh", { method: "POST", json: {} }),
-    // The service sends the new catalog to the core in the background; ask again a bit later.
-    onSuccess: () =>
-      setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["mcp", "catalog"] }), 3000),
+    onSuccess: () => setRefreshed((n) => n + 1),
   });
 
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -162,6 +172,7 @@ export default function McpScreen() {
         {view === "catalog" ? (
           <Catalog
             entries={catalog.data}
+            searching={debounced !== ""}
             error={catalog.error ?? refresh.error}
             refreshing={refresh.isPending}
             onRefresh={() => refresh.mutate()}
@@ -186,6 +197,8 @@ export default function McpScreen() {
 
 type CatalogProps = {
   entries: CatalogEntry[] | undefined;
+  /** Entries of a search, not the whole catalog. */
+  searching: boolean;
   error: unknown;
   refreshing: boolean;
   onRefresh: () => void;
@@ -193,7 +206,15 @@ type CatalogProps = {
   onInstall: (entry: CatalogEntry) => void;
 };
 
-function Catalog({ entries, error, refreshing, onRefresh, servers, onInstall }: CatalogProps) {
+function Catalog({
+  entries,
+  searching,
+  error,
+  refreshing,
+  onRefresh,
+  servers,
+  onInstall,
+}: CatalogProps) {
   const refreshButton = (
     <button type="button" className={styles.linkButton} disabled={refreshing} onClick={onRefresh}>
       Обновить каталог
@@ -204,7 +225,12 @@ function Catalog({ entries, error, refreshing, onRefresh, servers, onInstall }: 
     return (
       <>
         <ErrorLine error={error} />
-        <p className={styles.note}>Ничего не найдено. {refreshButton}</p>
+        <p className={styles.note}>
+          {searching
+            ? "Ничего не найдено."
+            : "Каталог MCP загружается. При первом запуске это занимает несколько минут."}{" "}
+          {refreshButton}
+        </p>
       </>
     );
   }

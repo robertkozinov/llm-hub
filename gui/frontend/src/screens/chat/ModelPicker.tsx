@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import type { Model } from "../../api/types";
 import { Icon } from "../../ui/Icon";
-import { useClickOutside } from "./useClickOutside";
+import { useClickOutside } from "../../ui/useClickOutside";
 import { modelLabel } from "./queries";
 import styles from "./Chat.module.css";
 

@@ -1,6 +1,6 @@
-import styles from "./Providers.module.css";
+import styles from "./LLMHubMissing.module.css";
 
-/** Instead of the screen when the app found no llmhub: everything goes through it. */
+/** Instead of any screen when the app found no llmhub: everything goes through it. */
 export function LLMHubMissing() {
   return (
     <div className={styles.missing}>

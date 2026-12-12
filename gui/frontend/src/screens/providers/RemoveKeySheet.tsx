@@ -1,6 +1,6 @@
 import type { Provider } from "../../api/types";
-import { errorText } from "../../i18n";
 import { Button } from "../../ui/Button";
+import { ErrorLine } from "../../ui/ErrorLine";
 import { Sheet } from "../../ui/Sheet";
 import { useRemoveKey } from "./api";
 import styles from "./Providers.module.css";
@@ -27,11 +27,7 @@ export function RemoveKeySheet({ provider, onClose }: { provider: Provider; onCl
         </>
       }
     >
-      {remove.isError && (
-        <p className={styles.error} role="alert">
-          {errorText(remove.error)}
-        </p>
-      )}
+      <ErrorLine error={remove.error} className={styles.error} />
     </Sheet>
   );
 }

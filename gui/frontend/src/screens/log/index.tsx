@@ -1,12 +1,13 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import type { LogEntry, LogSummaryRow, Provider } from "../../api/types";
+import { useProviders } from "../../api/queries";
 import { ScreenToolbar } from "../../app/Toolbar";
-import { errorText } from "../../i18n";
 import { Button } from "../../ui/Button";
+import { ErrorLine } from "../../ui/ErrorLine";
 import { Segmented } from "../../ui/Segmented";
 import { buckets } from "./aggregate";
-import { listProviders, logSummary, periodLog, type Period } from "./api";
+import { logSummary, periodLog, type Period } from "./api";
 import { Chart } from "./Chart";
 import { count, DASH, percent, tokens } from "./format";
 import { LogTable, type Filter } from "./LogTable";
@@ -56,7 +57,7 @@ export default function LogScreen() {
     queryFn: () => logSummary(period),
     ...cached,
   });
-  const providers = useQuery({ queryKey: ["log", "providers"], queryFn: listProviders });
+  const providers = useProviders();
   const log = useQuery({
     queryKey: ["log", "entries", period],
     queryFn: () => periodLog(period),
@@ -90,11 +91,7 @@ export default function LogScreen() {
         }
       />
       <div className={styles.screen}>
-        {error && (
-          <p role="alert" className={styles.error}>
-            {errorText(error)}
-          </p>
-        )}
+        <ErrorLine error={error} className={styles.errorLine} />
         <div className={styles.cards}>
           <Card name="Запросов">{sums && count(sums.requests)}</Card>
           <Card name="Токенов">{sums && tokens(sums.tokens)}</Card>

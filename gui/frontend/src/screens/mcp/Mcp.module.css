@@ -139,41 +139,8 @@
   font-size: var(--fs-caption);
 }
 
-.menuBackdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-}
-
-.menu {
-  position: fixed;
-  z-index: 21;
-  min-width: 160px;
+.sheetError {
   margin: 0;
-  padding: 4px;
-  list-style: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  background: var(--bg-input);
-  box-shadow: var(--shadow-sheet);
-}
-
-.menuItem {
-  display: block;
-  width: 100%;
-  padding: 3px 10px;
-  border: none;
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--text-strong);
-  text-align: left;
-}
-
-.menuItem:hover,
-.menuItem:focus-visible {
-  background: var(--accent);
-  color: var(--on-accent);
-  outline: none;
 }
 
 /* Figures 12, 13: buttons hug their text. */

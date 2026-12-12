@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { McpServer, McpServerPatch, NewMcpServer, ToolPermission } from "../../api/types";
 import { catalog, mcpServers, mcpTools } from "../../mocks/data/mcp";
 import { apiError, list, noContent } from "../../mocks/handlers/respond";
@@ -33,6 +33,54 @@ async function openConnected() {
 }
 
 describe("MCP catalog", () => {
+  // The service walks the registry for minutes on its first start; until then the catalog is
+  // empty, which is not "nothing found".
+  it("an empty catalog says it is loading and is asked again until entries come", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let entries: typeof catalog = [];
+      let asked = 0;
+      server.use(
+        http.get("/api/mcp/catalog", () => {
+          asked++;
+          return list(entries);
+        }),
+      );
+      renderApp("/mcp");
+      expect(
+        await screen.findByText(
+          "Каталог MCP загружается. При первом запуске это занимает несколько минут.",
+        ),
+      ).toBeVisible();
+      expect(screen.queryByText(/Ничего не найдено/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Обновить каталог" })).toBeVisible();
+
+      entries = catalog;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await screen.findByText("filesystem", { selector: "span" })).toBeVisible();
+      expect(screen.queryByText(/Каталог MCP загружается/)).not.toBeInTheDocument();
+
+      const before = asked;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(asked).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a search without matches says nothing is found", async () => {
+    renderApp("/mcp");
+    await screen.findByText("filesystem", { selector: "span" });
+
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "Поиск в каталоге" }),
+      "нет-такого-сервера",
+    );
+
+    expect(await screen.findByText(/Ничего не найдено/)).toBeVisible();
+    expect(screen.queryByText(/Каталог MCP загружается/)).not.toBeInTheDocument();
+  });
+
   it.each([
     {
       name: "filesystem",
@@ -315,6 +363,41 @@ describe("MCP connected servers", () => {
     expect(posted).toEqual([
       { name: "docs", transport: "http", command_or_url: "https://mcp.example.com/mcp" },
     ]);
+  });
+
+  it("a server added here counts in the new chat's summary", async () => {
+    let servers = [...mcpServers];
+    server.use(
+      http.get("/api/mcp/servers", () => list(servers)),
+      http.post("/api/mcp/servers", async ({ request }) => {
+        const body = (await request.json()) as NewMcpServer & { command_or_url: string };
+        const created: McpServer = {
+          name: body.name,
+          catalog_entry: null,
+          transport: "stdio",
+          command_or_url: body.command_or_url,
+          enabled: true,
+          status: "stopped",
+          last_error: null,
+          tools: 0,
+        };
+        servers = [...servers, created];
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    );
+    await openConnected();
+
+    await userEvent.click(screen.getByRole("button", { name: "Добавить сервер" }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Новый MCP-сервер" }));
+    await userEvent.type(sheet.getByLabelText("Имя сервера"), "docs");
+    await userEvent.type(sheet.getByLabelText("Команда"), "npx -y docs-mcp");
+    await userEvent.click(sheet.getByRole("button", { name: "Добавить" }));
+    await screen.findByText("docs", { selector: "span" });
+    await userEvent.click(screen.getByRole("link", { name: "Новый чат" }));
+
+    expect(
+      await screen.findByText("2 провайдера, 3 локальные модели, 3 MCP-сервера"),
+    ).toBeVisible();
   });
 
   it("polls the list after a change only until the server is up", async () => {

@@ -9,6 +9,7 @@ import { providers } from "../../mocks/data/providers";
 import { apiError, list, noContent } from "../../mocks/handlers/respond";
 import { server } from "../../mocks/server";
 import { renderApp } from "../../test/render";
+import { fullText } from "../../test/text";
 
 // Listeners outlive server.resetHandlers of the shared setup.
 afterEach(() => server.events.removeAllListeners());
@@ -77,6 +78,7 @@ describe("Providers", () => {
     ]);
     expect(within(local).getByText("Ollama")).toBeVisible();
     expect(within(local).getByText("127.0.0.1:11434")).toBeVisible();
+    expect(within(local).getByText(fullText("127.0.0.1:11434 3 модели"))).toBeVisible();
     expect(within(cloud).getByText("9 моделей")).toBeVisible();
   });
 

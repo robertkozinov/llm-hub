@@ -1,15 +1,7 @@
-// What the chat reads from the core. Keys start with "chat" so that other screens' caches of
-// the same routes, with their own shapes, never mix with these.
+// What only the chat reads from the core; lists other screens show too are in api/queries.ts.
 import { useQuery } from "@tanstack/react-query";
 import { api, apiList } from "../../api/client";
-import type {
-  Conversation,
-  ConversationDetail,
-  McpServer,
-  Model,
-  Provider,
-  Skill,
-} from "../../api/types";
+import type { Conversation, ConversationDetail, Model } from "../../api/types";
 
 export const conversationsKey = ["conversations"] as const;
 
@@ -36,26 +28,6 @@ export function useConversation(id: number | null) {
 
 export function useModels() {
   return useQuery({ queryKey: ["chat", "models"], queryFn: () => apiList<Model>("/api/models") });
-}
-
-export function useSkills() {
-  return useQuery({ queryKey: ["chat", "skills"], queryFn: () => apiList<Skill>("/api/skills") });
-}
-
-export function useProviders() {
-  return useQuery({
-    queryKey: ["chat", "providers"],
-    queryFn: () => apiList<Provider>("/api/providers"),
-  });
-}
-
-export function useMcpServers() {
-  return useQuery({
-    queryKey: ["chat", "mcp-servers"],
-    queryFn: () => apiList<McpServer>("/api/mcp/servers"),
-    // 503 integrations_unavailable: the summary leaves MCP out instead of retrying.
-    retry: false,
-  });
 }
 
 export function modelLabel(model: Model | undefined, id: string): string {

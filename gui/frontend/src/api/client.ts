@@ -1,5 +1,5 @@
-// The page talks only to its own origin: the Go side of the app forwards /api and /v1 to
-// llmhub serve with the service password, and answers /app itself.
+// The page talks only to its own origin: the Go side of the app forwards /api to llmhub serve
+// with the service password, and answers /app itself.
 import type { ApiErrorBody, List } from "./types";
 
 export class ApiError extends Error {

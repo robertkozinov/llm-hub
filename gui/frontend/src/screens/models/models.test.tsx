@@ -6,8 +6,11 @@ import type { LocalModel, Model, NewLocalModel } from "../../api/types";
 import { localModels, models as catalogModels } from "../../mocks/data/models";
 import { apiError, list, noContent } from "../../mocks/handlers/respond";
 import { server } from "../../mocks/server";
+import { errorsRu } from "../../i18n/errors.ru";
 import { renderApp } from "../../test/render";
 import { fullText } from "../../test/text";
+
+const ERROR_TEXT = errorsRu.integrations_error;
 
 /** The row of a model by its name, once the search has answered. */
 async function row(name: string) {
@@ -239,6 +242,28 @@ describe("Models screen", () => {
 
     expect(await screen.findByText(/Результаты поиска на Hugging Face/)).toBeVisible();
     expect(screen.queryByText(/Сервис интеграций не запущен/)).not.toBeInTheDocument();
+  });
+
+  // Without the list of installed models the catalog cannot tell what is installed: «Скачать»
+  // there would offer models that are already on the disk.
+  it("installed list failed: its error on both tabs, no downloads in the catalog", async () => {
+    server.use(
+      http.get("/api/local-models", () =>
+        apiError(502, "integrations_error", "the integrations service answered garbage"),
+      ),
+    );
+    renderApp("/models");
+    await search("qwen coder");
+
+    const installed = await row("Qwen2.5-Coder-3B-Instruct");
+    expect(await screen.findByRole("alert")).toHaveTextContent(ERROR_TEXT);
+    expect(installed.queryByRole("button", { name: "Скачать" })).not.toBeInTheDocument();
+    expect(
+      (await row("Qwen2.5-Coder-7B-Instruct")).queryByRole("button", { name: "Скачать" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("radio", { name: "Установленные" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(ERROR_TEXT);
   });
 
   it("a failed download is an error line, not the banner", async () => {

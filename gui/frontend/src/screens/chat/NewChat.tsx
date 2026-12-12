@@ -1,7 +1,8 @@
 import { useId } from "react";
 import type { Skill } from "../../api/types";
 import { plural } from "./format";
-import { useMcpServers, useModels, useProviders } from "./queries";
+import { useMcpServers, useProviders } from "../../api/queries";
+import { useModels } from "./queries";
 import styles from "./Chat.module.css";
 
 // The pixel letters of figure 5: 5 rows, a letter 4–5 cells wide, a cell between letters and
@@ -71,8 +72,9 @@ function Summary() {
     plural(local, ["локальная модель", "локальные модели", "локальных моделей"]),
   ];
   if (servers) {
-    const running = servers.filter((s) => s.status === "running").length;
-    parts.push(plural(running, ["MCP-сервер", "MCP-сервера", "MCP-серверов"]));
+    // Not only "running": after serve starts every server is "stopped" until a chat uses it.
+    const usable = servers.filter((s) => s.enabled && s.status !== "error").length;
+    parts.push(plural(usable, ["MCP-сервер", "MCP-сервера", "MCP-серверов"]));
   }
   // Before the first answer of /api/models the counts would flicker; wait for it.
   if (!models) return null;

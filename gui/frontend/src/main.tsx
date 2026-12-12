@@ -16,6 +16,11 @@ async function start() {
     const choice = (e as CustomEvent<unknown>).detail;
     if (choice === "system" || choice === "light" || choice === "dark") setTheme(choice);
   });
+  // Wails v3.1.0 has no option to keep the window from navigating on macOS: a link or a file
+  // dropped onto it would replace the app with that page. The page takes no drops anyway.
+  for (const type of ["dragover", "drop"]) {
+    window.addEventListener(type, (e) => e.preventDefault());
+  }
   if (location.protocol === "wails:") {
     // The Wails runtime makes the title bar drag the window (--wails-draggable).
     const script = document.createElement("script");

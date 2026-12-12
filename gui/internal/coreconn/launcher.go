@@ -140,16 +140,14 @@ func (l *Launcher) Start(ctx context.Context) error {
 	if l.DataDir != DefaultDataDir() {
 		args = append(args, "--data-dir", l.DataDir)
 	}
-	// stderr goes to a file, not a pipe: after the app quits a pipe would break and the next
-	// write would kill serve with SIGPIPE. The file is unlinked once Start is done.
-	logFile, err := os.CreateTemp("", "llmhub-serve-*.log")
+	// Output goes to a file, not a pipe: after the app quits a pipe would break and the next
+	// write would kill serve with SIGPIPE. The file stays: it is the only trace of why serve
+	// stopped later.
+	logFile, offset, err := openServeLog(l.DataDir)
 	if err != nil {
 		return fmt.Errorf("start llmhub serve: %w", err)
 	}
-	defer func() {
-		logFile.Close()
-		os.Remove(logFile.Name())
-	}()
+	defer logFile.Close()
 	cmd := exec.Command(l.Bin, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stdout, cmd.Stderr = logFile, logFile
@@ -169,9 +167,9 @@ func (l *Launcher) Start(ctx context.Context) error {
 		}
 		select {
 		case err := <-exited:
-			return fmt.Errorf("llmhub serve exited: %v%s", err, tail(logFile.Name()))
+			return fmt.Errorf("llmhub serve exited: %v%s", err, tail(logFile.Name(), offset))
 		case <-ctx.Done():
-			return fmt.Errorf("llmhub serve did not answer: %w%s", ctx.Err(), tail(logFile.Name()))
+			return fmt.Errorf("llmhub serve did not answer: %w%s", ctx.Err(), tail(logFile.Name(), offset))
 		case <-tick.C:
 		}
 	}
@@ -200,9 +198,47 @@ func (l *Launcher) Stop() error {
 	return fmt.Errorf("llmhub serve (pid %d) did not stop in time", rf.PID)
 }
 
-// tail is the end of serve's output, prefixed for an error message; "" when there is none.
-func tail(name string) string {
-	data, err := os.ReadFile(name)
+// ServeLog is where serve's stdout and stderr go; one older copy is kept next to it.
+const ServeLog = "serve.log"
+
+const maxServeLog = 5 << 20
+
+// openServeLog opens <data-dir>/serve.log for appending, moving a log over maxServeLog to
+// serve.log.1 first. offset is where this run's output starts.
+func openServeLog(dataDir string) (*os.File, int64, error) {
+	name := filepath.Join(dataDir, ServeLog)
+	if info, err := os.Stat(name); err == nil && info.Size() > maxServeLog {
+		if err := os.Rename(name, name+".1"); err != nil {
+			return nil, 0, err
+		}
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, 0, err
+	}
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, 0, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, 0, err
+	}
+	return f, info.Size(), nil
+}
+
+// tail is the end of what serve printed since offset, prefixed for an error message; "" when
+// there is none. Earlier runs' output in the same log explains other failures.
+func tail(name string, offset int64) string {
+	f, err := os.Open(name)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return ""
+	}
+	data, err := io.ReadAll(f)
 	if err != nil {
 		return ""
 	}

@@ -3,6 +3,7 @@ import type { Provider } from "../../api/types";
 import { Badge } from "../../ui/Badge";
 import { Button } from "../../ui/Button";
 import { List } from "../../ui/List";
+import { Parts } from "../../ui/Parts";
 import { Row } from "../../ui/Row";
 import { hostOf, modelsCount } from "./text";
 import styles from "./Providers.module.css";
@@ -78,8 +79,14 @@ function Trailing({ provider, onAddKey }: { provider: Provider; onAddKey: (p: Pr
     case "not_needed":
       return (
         <span className={styles.meta}>
-          <span>{hostOf(provider.base_url)}</span>
-          <span>{modelsCount(provider.models)}</span>
+          <span>
+            <Parts
+              items={[
+                [hostOf(provider.base_url), "text"],
+                [modelsCount(provider.models), "muted"],
+              ]}
+            />
+          </span>
         </span>
       );
     case "unavailable":

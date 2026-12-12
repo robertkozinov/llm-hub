@@ -500,12 +500,9 @@
   background: var(--bg-raised);
 }
 
+/* A skill in the skill list of the input. */
 .skill {
   color: var(--skill);
-}
-
-.agent {
-  color: var(--warning);
 }
 
 .shortcut {

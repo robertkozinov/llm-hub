@@ -23,8 +23,8 @@
   padding: var(--content-pad-top) var(--content-pad-x);
 }
 
-.error {
-  color: var(--error);
+.errorLine {
+  margin: 0;
 }
 
 .cards {

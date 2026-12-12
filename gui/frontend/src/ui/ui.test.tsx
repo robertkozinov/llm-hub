@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ContextMenu } from "./ContextMenu";
+import { ErrorLine } from "./ErrorLine";
 import { ProgressRing } from "./ProgressRing";
 import { Segmented } from "./Segmented";
 import { Sheet } from "./Sheet";
@@ -117,5 +119,84 @@ describe("ProgressRing", () => {
     render(<ProgressRing progress={null} />);
 
     expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
+  });
+});
+
+describe("ContextMenu", () => {
+  function menu(x = 10, y = 10) {
+    const onClose = vi.fn();
+    const onEdit = vi.fn();
+    render(
+      <>
+        <p>снаружи</p>
+        <ContextMenu
+          x={x}
+          y={y}
+          onClose={onClose}
+          items={[
+            { label: "Изменить", onSelect: onEdit },
+            { label: "Удалить", onSelect: () => {} },
+          ]}
+        />
+      </>,
+    );
+    return { onClose, onEdit };
+  }
+
+  it("focuses the first item, so the keyboard can choose at once", () => {
+    menu();
+
+    expect(screen.getByRole("menuitem", { name: "Изменить" })).toHaveFocus();
+  });
+
+  it("runs the chosen item and closes", async () => {
+    const { onClose, onEdit } = menu();
+
+    await userEvent.click(screen.getByRole("menuitem", { name: "Изменить" }));
+
+    expect(onEdit).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { how: "Escape", act: () => userEvent.keyboard("{Escape}") },
+    { how: "a click elsewhere", act: () => userEvent.click(screen.getByText("снаружи")) },
+    { how: "scrolling", act: async () => fireEvent.scroll(document) },
+  ])("closes on $how", async ({ act }) => {
+    const { onClose } = menu();
+
+    await act();
+
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("stays inside the window when opened at its edge", () => {
+    // jsdom lays nothing out: the menu's size is what a browser would measure.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 180, 60),
+    );
+    try {
+      menu(window.innerWidth - 20, window.innerHeight - 10);
+
+      const box = screen.getByRole("menu");
+      expect(parseFloat(box.style.left) + 180).toBeLessThanOrEqual(window.innerWidth);
+      expect(parseFloat(box.style.top) + 60).toBeLessThanOrEqual(window.innerHeight);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});
+
+describe("ErrorLine", () => {
+  it("shows the dictionary text of the error's code", () => {
+    render(<ErrorLine error={{ code: "core_not_running", message: "serve is down" }} />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Шлюз llmhub не запущен.");
+  });
+
+  it("shows nothing without an error", () => {
+    render(<ErrorLine error={null} />);
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

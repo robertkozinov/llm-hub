@@ -43,7 +43,8 @@
   --fs-mono: 12.5px; /* chat feed and code */
   --lh-mono: 1.68;
   --fs-stat: 22px; /* figures in the cards of the log (fig15) */
-  --fs-heading: 15px; /* the name of the open skill (fig14) */
+  --fs-heading: 15px; /* the name of the open skill (fig14), sheet titles (fig10) */
+  --fs-card-title: 14px; /* «Шлюз» on the gateway card (fig09) */
 
   /* Window grid */
   --titlebar-h: 44px;

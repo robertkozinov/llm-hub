@@ -34,7 +34,21 @@ const (
 	// GUIHeader is set by the page on every API request, in the window too.
 	GUIHeader = "X-LLMHub-GUI"
 	keyParam  = "k"
+	// MaxSessions is how many browser sessions stay valid; each menu click opens a new one.
+	MaxSessions = 8
+	// CSP: the page loads only its own scripts and talks only to its own origin, so a script
+	// slipped into a model's answer could neither run inline nor send anything elsewhere.
+	// Inline styles stay allowed: React sets style attributes (menus at the pointer, bars).
+	CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
 )
+
+// WithCSP sets the Content-Security-Policy header on what h serves.
+func WithCSP(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", CSP)
+		h.ServeHTTP(w, r)
+	})
+}
 
 // /v1 is not here: the page does not use it, other programs go to serve with their own password.
 var apiPrefixes = []string{"/api", "/app"}
@@ -75,8 +89,8 @@ type Server struct {
 	hosts  map[string]bool
 
 	mu       sync.Mutex
-	key      string // the one outstanding link key; "" — none
-	sessions map[string]bool
+	key      string   // the one outstanding link key; "" — none
+	sessions []string // oldest first, at most MaxSessions
 }
 
 // New serves api for API paths and the built interface for the rest; port is the listening
@@ -84,12 +98,11 @@ type Server struct {
 func New(assets fs.FS, api http.Handler, port int) *Server {
 	p := strconv.Itoa(port)
 	return &Server{
-		assets:   assets,
-		files:    http.FileServerFS(assets),
-		api:      RequireGUIHeader(api),
-		port:     p,
-		hosts:    map[string]bool{"127.0.0.1:" + p: true, "localhost:" + p: true},
-		sessions: map[string]bool{},
+		assets: assets,
+		files:  http.FileServerFS(assets),
+		api:    RequireGUIHeader(api),
+		port:   p,
+		hosts:  map[string]bool{"127.0.0.1:" + p: true, "localhost:" + p: true},
 	}
 }
 
@@ -110,7 +123,10 @@ func (s *Server) redeem(key string) string {
 	}
 	s.key = ""
 	session := randomToken()
-	s.sessions[session] = true
+	s.sessions = append(s.sessions, session)
+	if len(s.sessions) > MaxSessions {
+		s.sessions = s.sessions[len(s.sessions)-MaxSessions:]
+	}
 	return session
 }
 
@@ -121,7 +137,12 @@ func (s *Server) hasSession(r *http.Request) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.sessions[c.Value]
+	for _, session := range s.sessions {
+		if equal(c.Value, session) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +174,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !IsAPI(r.URL.Path) {
+		w.Header().Set("Content-Security-Policy", CSP)
 		serveFile(w, r, s.assets, s.files)
 		return
 	}

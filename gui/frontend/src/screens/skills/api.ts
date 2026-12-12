@@ -1,15 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { skillsKey } from "../../api/queries";
 import { api, apiList } from "../../api/client";
 import type { Conversation, NewSkill, Skill, SkillPatch } from "../../api/types";
-
-export const SKILLS = ["skills"] as const;
-export const SKILL_USAGE = ["skills", "usage"] as const;
-
-// The core orders skills by name in byte order (SQLite BINARY); the list keeps that order when a
-// skill is added or renamed here.
-const byName = (a: Skill, b: Skill) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-
-export const listSkills = async () => (await apiList<Skill>("/api/skills")).sort(byName);
 
 export const createSkill = (skill: NewSkill) =>
   api<Skill>("/api/skills", { method: "POST", json: skill });
@@ -37,13 +29,17 @@ export async function skillUsage(): Promise<Map<number, number>> {
   }
 }
 
-/** The core answers a save with the whole skill, so the list is updated from it, not refetched. */
+/**
+ * The core answers a save with the whole skill, so the list is updated from it, not refetched;
+ * useSkills keeps it sorted.
+ */
 export function putSkill(queryClient: QueryClient, skill: Skill) {
-  queryClient.setQueryData<Skill[]>(SKILLS, (old = []) =>
-    [...old.filter((s) => s.id !== skill.id), skill].sort(byName),
-  );
+  queryClient.setQueryData<Skill[]>(skillsKey, (old = []) => [
+    ...old.filter((s) => s.id !== skill.id),
+    skill,
+  ]);
 }
 
 export function dropSkill(queryClient: QueryClient, id: number) {
-  queryClient.setQueryData<Skill[]>(SKILLS, (old = []) => old.filter((s) => s.id !== id));
+  queryClient.setQueryData<Skill[]>(skillsKey, (old = []) => old.filter((s) => s.id !== id));
 }

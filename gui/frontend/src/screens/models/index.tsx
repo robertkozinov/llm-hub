@@ -147,6 +147,8 @@ export default function ModelsScreen() {
   }
 
   const localModels = local.data ?? [];
+  // Until the installed list is known, the catalog cannot tell what is installed.
+  const installedKnown = local.data !== undefined;
   const footer =
     memory !== undefined
       ? `Доступно для моделей: ${wholeGb(memory * MODEL_MEMORY_SHARE)} ГБ объединённой памяти. Модели запускаются через Ollama.`
@@ -171,7 +173,7 @@ export default function ModelsScreen() {
     <>
       {toolbar}
       <div className={styles.content}>
-        <ErrorLine error={download.error ?? remove.error} />
+        <ErrorLine error={download.error ?? remove.error ?? local.error} />
         {view === "catalog" ? (
           <>
             <p className={styles.caption}>
@@ -186,33 +188,26 @@ export default function ModelsScreen() {
                   const installed = localModels.find(
                     (m) => m.hf_repo === hit.hf_repo && m.quantization === (quantization ?? null),
                   );
+                  const downloadButton = (
+                    <Button
+                      className={styles.action}
+                      disabled={download.isPending}
+                      onClick={() => download.mutate({ hf_repo: hit.hf_repo, quantization })}
+                    >
+                      Скачать
+                    </Button>
+                  );
                   const info = installed
                     ? localInfo(installed, contextOf(installed), stop, hit.size_bytes)
                     : {
                         subtitle: modelLine(quantization, hit.size_bytes),
-                        action: tooBig(hit.size_bytes) ? (
+                        action: !installedKnown ? null : tooBig(hit.size_bytes) ? (
                           <NotEnoughMemory />
                         ) : (
-                          <Button
-                            className={styles.action}
-                            disabled={download.isPending}
-                            onClick={() => download.mutate({ hf_repo: hit.hf_repo, quantization })}
-                          >
-                            Скачать
-                          </Button>
+                          downloadButton
                         ),
                       };
-                  if (installed?.status === "error") {
-                    info.action = (
-                      <Button
-                        className={styles.action}
-                        disabled={download.isPending}
-                        onClick={() => download.mutate({ hf_repo: hit.hf_repo, quantization })}
-                      >
-                        Скачать
-                      </Button>
-                    );
-                  }
+                  if (installed?.status === "error") info.action = downloadButton;
                   return modelRow(hit.hf_repo, modelName(hit.hf_repo), info);
                 })}
               </List>

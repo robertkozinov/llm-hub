@@ -2,12 +2,14 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ChatEvent } from "../../api/types";
+import type { ChatEvent, McpServer } from "../../api/types";
 import { errorsRu } from "../../i18n/errors.ru";
 import { createChatCore } from "../../mocks/handlers/chat";
-import { apiError } from "../../mocks/handlers/respond";
+import { mcpServers } from "../../mocks/data/mcp";
+import { apiError, list } from "../../mocks/handlers/respond";
 import { server } from "../../mocks/server";
 import { renderApp } from "../../test/render";
+import { fullText } from "../../test/text";
 
 const MESSAGES = "/api/conversations/:id/messages";
 
@@ -80,10 +82,25 @@ describe("new chat", () => {
     expect(
       await screen.findByText("2 провайдера, 3 локальные модели, 2 MCP-сервера"),
     ).toBeVisible();
-    for (const hint of ["/научный-стиль", "@файл", "⌘K модель"]) {
+    // The first skill by name, in the core's byte order: Latin before Cyrillic.
+    for (const hint of ["/code-review", "@файл", "⌘K модель"]) {
       expect(screen.getByRole("button", { name: new RegExp(hint) })).toBeVisible();
     }
     expect(screen.getByRole("heading", { level: 1, name: "Новый чат" })).toBeVisible();
+  });
+
+  // After serve starts every server is "stopped" until used (api.md section 4): it still counts,
+  // only the disabled and the failed ones do not.
+  it("counts MCP servers that are on and have not failed", async () => {
+    const after = (s: McpServer): McpServer =>
+      s.status === "error" ? s : { ...s, status: "stopped", last_error: null };
+    server.use(http.get("/api/mcp/servers", () => list(mcpServers.map(after))));
+
+    renderApp("/chat/new");
+
+    expect(
+      await screen.findByText("2 провайдера, 3 локальные модели, 2 MCP-сервера"),
+    ).toBeVisible();
   });
 
   it("sends message and renders streamed answer", async () => {
@@ -389,8 +406,9 @@ describe("conversation", () => {
 
     await send("вопрос");
 
-    // claude-sonnet has a 200k context
+    // claude-sonnet has a 200k context; one status line, its labels told apart by colour.
     expect(await screen.findByText("контекст 12%")).toBeVisible();
+    expect(screen.getByText(fullText("anthropic контекст 12% /научный-стиль"))).toBeVisible();
   });
 
   it.each([

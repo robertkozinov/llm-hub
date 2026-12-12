@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type MouseEvent } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useState, type MouseEvent } from "react";
 import { api, apiList } from "../../api/client";
+import { mcpServersKey } from "../../api/queries";
 import type { McpServer, McpTool, ToolPermission } from "../../api/types";
 import { Button } from "../../ui/Button";
+import { ContextMenu } from "../../ui/ContextMenu";
 import { Icon } from "../../ui/Icon";
 import { List } from "../../ui/List";
 import { Row } from "../../ui/Row";
@@ -14,8 +15,6 @@ import { ErrorLine } from "../../ui/ErrorLine";
 import { iconFor, toolsCount } from "./names";
 import styles from "./Mcp.module.css";
 import { Parts } from "../../ui/Parts";
-
-export const serversKey = ["mcp", "servers"] as const;
 
 const path = (name: string) => `/api/mcp/servers/${encodeURIComponent(name)}`;
 
@@ -29,13 +28,12 @@ type Props = {
   onEdit: (server: McpServer) => void;
 };
 
-const FOOTER = "Контекстное меню сервера: «Изменить», «Удалить».";
-
 export function ConnectedServers({ servers, error, syncing, onSync, onChanged, onEdit }: Props) {
   const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; server: McpServer } | null>(null);
   const [deleting, setDeleting] = useState<McpServer | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   const toggle = useMutation({
     mutationFn: ({ name, enabled }: { name: string; enabled: boolean }) =>
@@ -45,12 +43,12 @@ export function ConnectedServers({ servers, error, syncing, onSync, onChanged, o
   const remove = useMutation({
     mutationFn: (name: string) => api<unknown>(path(name), { method: "DELETE" }),
     onSuccess: (_, name) => {
-      queryClient.setQueryData<McpServer[]>(serversKey, (old = []) =>
+      queryClient.setQueryData<McpServer[]>(mcpServersKey, (old = []) =>
         old.filter((s) => s.name !== name),
       );
       setExpanded((current) => (current === name ? null : current));
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: serversKey }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: mcpServersKey }),
   });
 
   if (!servers) return <ErrorLine error={error} />;
@@ -79,7 +77,7 @@ export function ConnectedServers({ servers, error, syncing, onSync, onChanged, o
     <>
       <ErrorLine error={error ?? toggle.error ?? remove.error} />
       <div className={styles.group} onContextMenu={onContextMenu}>
-        <List footer={open ? undefined : FOOTER}>
+        <List>
           {servers.map((s) => (
             <ServerRow
               key={s.name}
@@ -94,17 +92,17 @@ export function ConnectedServers({ servers, error, syncing, onSync, onChanged, o
       </div>
       {open && (
         <div className={styles.group}>
-          <Tools server={open.name} footer={FOOTER} />
+          <Tools server={open.name} />
         </div>
       )}
       {menu && (
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          onClose={() => setMenu(null)}
+          onClose={closeMenu}
           items={[
-            { label: "Изменить", run: () => onEdit(menu.server) },
-            { label: "Удалить", run: () => setDeleting(menu.server) },
+            { label: "Изменить", onSelect: () => onEdit(menu.server) },
+            { label: "Удалить", onSelect: () => setDeleting(menu.server) },
           ]}
         />
       )}
@@ -205,7 +203,7 @@ const permissions: { value: ToolPermission; label: string }[] = [
   { value: "deny", label: "Запрещать" },
 ];
 
-function Tools({ server, footer }: { server: string; footer: string }) {
+function Tools({ server }: { server: string }) {
   const queryClient = useQueryClient();
   const key = ["mcp", "tools", server];
   const [selected, setSelected] = useState<string | null>(null);
@@ -227,7 +225,7 @@ function Tools({ server, footer }: { server: string; footer: string }) {
 
   const tool = tools.data?.find((t) => t.name === selected);
   return (
-    <List title={`Инструменты ${server}`} footer={footer}>
+    <List title={`Инструменты ${server}`}>
       <li className={styles.tools}>
         <ErrorLine error={tools.error ?? setPermission.error} />
         {tools.data?.length === 0 && <span className={styles.note}>Инструментов нет</span>}
@@ -260,53 +258,5 @@ function Tools({ server, footer }: { server: string; footer: string }) {
         )}
       </li>
     </List>
-  );
-}
-
-type MenuProps = {
-  x: number;
-  y: number;
-  items: { label: string; run: () => void }[];
-  onClose: () => void;
-};
-
-function ContextMenu({ x, y, items, onClose }: MenuProps) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return createPortal(
-    <>
-      <div
-        className={styles.menuBackdrop}
-        onClick={onClose}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onClose();
-        }}
-      />
-      <ul role="menu" className={styles.menu} style={{ left: x, top: y }}>
-        {items.map((item) => (
-          <li key={item.label} role="none">
-            <button
-              type="button"
-              role="menuitem"
-              className={styles.menuItem}
-              onClick={() => {
-                onClose();
-                item.run();
-              }}
-            >
-              {item.label}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>,
-    document.body,
   );
 }

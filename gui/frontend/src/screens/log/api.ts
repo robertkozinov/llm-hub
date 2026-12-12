@@ -1,5 +1,5 @@
 import { api, apiList } from "../../api/client";
-import type { LogEntry, LogSummary, Provider } from "../../api/types";
+import type { LogEntry, LogSummary } from "../../api/types";
 
 export type Period = "24h" | "7d" | "30d";
 
@@ -24,5 +24,3 @@ export async function periodLog(since: Period): Promise<PeriodLog> {
 }
 
 export const logSummary = (since: Period) => api<LogSummary>(`/api/log/summary?since=${since}`);
-
-export const listProviders = () => apiList<Provider>("/api/providers");
