@@ -1,4 +1,5 @@
 import json
+import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ import httpx
 import pytest
 
 from llmhub_integrations.app import Deps
+from llmhub_integrations.main import configure_logging
 from llmhub_integrations.settings import Settings
 from tests.fakes.fake_core import FakeCore
 from tests.local_models.fake_outside import FakeOutside, fixture_lines, progress_line
@@ -91,6 +93,20 @@ async def test_search_maps_hf_results(
     assert params["filter"] == "gguf"
     assert params["sort"] == "downloads"
     assert params["limit"] == "20"
+
+
+# The service's stderr goes into the serve log, and httpx logs every URL at INFO: the
+# search query is the user's text (ADR 6), other URLs carry signed download links.
+async def test_search_query_not_in_service_log(
+    app_client: httpx.AsyncClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    configure_logging()
+
+    response = await app_client.get("/local/search", params={"query": "private-words"})
+
+    assert response.status_code == 200
+    assert "private-words" not in caplog.text
 
 
 async def test_search_size_null_on_metadata_error(
