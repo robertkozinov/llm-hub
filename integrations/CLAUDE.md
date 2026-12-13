@@ -13,6 +13,7 @@
   `<область>/service.py` — логика области.
 - `errors.py` — `ApiError` и ответы в формате OpenAI; `auth.py` — проверка служебного пароля (middleware, до разбора тела).
 - `core_client.py` — клиент `/internal/*` ядра; `settings.py` — настройки из env.
+- `core_watch.py` — сервис сам завершается (как по SIGTERM), если TCP-соединение (без HTTP: ядро логирует каждый запрос) к host:port из `LLMHUB_URL` получило отказ `core_watch_misses` раз подряд с шагом `core_watch_interval_s` (3 × 5 с): иначе, когда `serve` убит резко, сервис живёт дальше и держит порт 4100.
 
 ## Правила кода
 - Ошибки — в формате OpenAI: `{"error": {"message", "type", "code", "param"?}}`, бросать `ApiError`. `message` — по-английски.

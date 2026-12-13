@@ -24,6 +24,10 @@ class Settings:
     connect_timeout_s: float = 110
     catalog_refresh_interval_s: float = 86400
     status_min_interval_s: float = 1.0
+    # The service stops once the core refuses this many connections in a row, checked
+    # this often (core_watch.py).
+    core_watch_interval_s: float = 5.0
+    core_watch_misses: int = 3
 
     @classmethod
     def from_env(cls, env: Mapping[str, str], *, platform: str = sys.platform) -> Self:

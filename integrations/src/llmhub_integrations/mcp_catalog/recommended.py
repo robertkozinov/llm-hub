@@ -1,13 +1,119 @@
-# Exact registry names, checked against registry.modelcontextprotocol.io on 2026-12-12:
-# each one is in the catalog and starts with no arguments and no account.
+# Recommended servers: shown in the GUI by default and sent to the core first (ADR 16).
+# Exact registry names, checked against registry.modelcontextprotocol.io on 2026-12-13:
+# each one is an active npm or PyPI package over stdio with no required argument, so it
+# is in the catalog. Picked by vendor (an official server first) and by npm / PyPI
+# downloads in its group. Some want an account: its key goes into the server's env.
 RECOMMENDED: frozenset[str] = frozenset(
     {
+        # Reference servers of the MCP project.
+        "io.github.modelcontextprotocol/server-everything",
         "io.github.modelcontextprotocol/server-fetch",
         "io.github.modelcontextprotocol/server-git",
         "io.github.modelcontextprotocol/server-memory",
-        "io.github.modelcontextprotocol/server-time",
         "io.github.modelcontextprotocol/server-sequential-thinking",
+        "io.github.modelcontextprotocol/server-time",
+        # Browser automation and testing.
+        "com.browser-use/browser-use",
+        "io.github.ChromeDevTools/chrome-devtools-mcp",
+        "io.github.browserbase/mcp-server-browserbase",
+        "io.github.browserstack/mcp-server",
         "io.github.microsoft/playwright-mcp",
+        "io.github.priyankark/lighthouse-mcp",
+        "io.github.seleniumbase/seleniumbase",
+        # Web search and scraping.
+        "ai.perplexity/mcp-server",
+        "io.github.brave/brave-search-mcp-server",
+        "io.github.brightdata/brightdata-mcp",
+        "io.github.firecrawl/firecrawl-mcp-server",
+        "io.github.ihor-sokoliuk/mcp-searxng",
+        "io.github.tavily-ai/tavily-mcp",
+        # Documentation, papers and reference.
+        "com.githits/githits",
+        "io.github.54yyyu/zotero-mcp",
+        "io.github.8enSmith/mcp-open-library",
+        "io.github.blazickjp/arxiv-mcp-server",
+        "io.github.cyanheads/wikipedia-mcp-server",
+        "io.github.mapbox/mcp-docs-server",
         "io.github.upstash/context7",
+        # Coding, terminal and containers.
+        "com.gitkraken/gk-cli",
+        "io.github.Azure/containerization-assist",
+        "io.github.containers/kubernetes-mcp-server",
+        "io.github.dboeckli/mcp-server-docker",
+        "io.github.oraios/serena",
+        "io.github.vercel/next-devtools-mcp",
+        "io.github.wonderwhy-er/desktop-commander",
+        "io.snyk/mcp",
+        # Git hosting, issue trackers and notes.
+        "io.github.b1ff/atlassian-dc-mcp-bitbucket",
+        "io.github.b1ff/atlassian-dc-mcp-confluence",
+        "io.github.b1ff/atlassian-dc-mcp-jira",
+        "io.github.awkoy/notion-mcp-server",
+        "io.github.cyanheads/obsidian-mcp-server",
+        "io.github.delorenj/mcp-server-trello",
+        "io.github.domdomegg/airtable-mcp-server",
+        "io.github.freema/mcp-jira-stdio",
+        "io.github.n24q02m/notion",
+        "io.github.taazkareem/clickup",
+        "io.github.zereight/gitlab-mcp",
+        # Cloud platforms and backends.
+        "com.auth0/mcp",
+        "com.microsoft/azure",
+        "com.microsoft/microsoft-fabric",
+        "com.supabase/mcp",
+        "io.github.GoogleCloudPlatform/gemini-cloud-assist-mcp",
+        "io.github.aws/aws-mcp",
+        "io.github.craft-agent/cloudflare-tools",
+        "io.github.firebase/firebase-mcp",
+        # Databases.
+        "io.github.ClickHouse/mcp-clickhouse",
+        "io.github.YawLabs/postgres-mcp",
+        "io.github.antonorlov/mcp-postgres-server",
+        "io.github.cnkang/qdrant-memory",
+        "io.github.cr7258/elasticsearch-mcp-server",
+        "io.github.mongodb-js/mongodb-mcp-server",
+        "io.github.motherduckdb/mcp-server-motherduck",
+        "io.github.neo4j-contrib/mcp-neo4j-cypher",
+        "io.github.neo4j-contrib/mcp-neo4j-memory",
+        "io.github.neo4j/mcp",
+        "io.github.ofershap/sqlite",
+        "io.github.redis/mcp-redis",
+        "io.github.spences10/mcp-sqlite-tools",
+        # Monitoring and observability.
+        "io.github.TANTIOPE/datadog-mcp",
+        "io.github.avivsinai/langfuse-mcp",
+        "io.github.dockndevai/mcp-grafana",
+        "io.github.dynatrace-oss/dynatrace-managed-mcp",
+        "io.github.getsentry/sentry-mcp",
+        "io.github.newrelic-experimental/preflight",
+        # Mail, calendars and messengers.
+        "io.github.ArtyMcLabin/Gmail-MCP-Server",
+        "io.github.PaSympa/discord-mcp",
+        "io.github.jtalk22/slack-mcp-server",
+        "io.github.langmail/caldav-mcp",
+        "io.github.langmail/imap-mcp",
+        "io.github.mcp-telegram/mcp-telegram",
+        "io.github.mcp-z/mcp-gmail",
+        "io.github.mcp-z/mcp-outlook",
+        "io.github.mgcrea/mcp-apple-calendar",
+        "io.github.mindstone/mcp-server-slack",
+        # Design, documents and media.
+        "io.github.GLips/Figma-Context-MCP",
+        "io.github.UseJunior/safe-docx",
+        "io.github.adewale/agentic-mermaid",
+        "io.github.debu-sinha/excalidraw",
+        "io.github.haris-musa/excel-mcp-server",
+        "io.github.jztan/pdf-mcp",
+        "io.github.mindstone/mcp-server-elevenlabs",
+        "io.github.shuji-bonji/pdf-reader-mcp",
+        "io.github.vkhanhqui/figma-mcp-go",
+        # Business: CRM and payments.
+        "io.github.mindstone/mcp-server-hubspot",
+        "io.github.mindstone/mcp-server-salesforce",
+        "io.github.paypal/paypal-mcp-server",
+        # Maps and weather.
+        "io.github.dgahagan/weather-mcp",
+        "io.github.isdaniel/mcp_weather_server",
+        "io.github.mapbox/mcp-server",
     }
 )

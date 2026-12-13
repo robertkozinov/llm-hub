@@ -1,10 +1,13 @@
 import json
-from collections.abc import Callable
+import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import anyio
+import anyio.lowlevel
 import httpx
 import pytest
 
@@ -28,9 +31,9 @@ ALL_VERSIONS = "servers_all_versions.json"
 
 
 Pages = dict[str | None, dict[str, Any]]
-# An int is answered as that HTTP status; an exception is raised instead of answering,
-# as on a network error.
-Fault = int | httpx.HTTPError
+# An int is answered as that HTTP status, a response as is; an exception is raised
+# instead of answering, as on a network error.
+Fault = int | httpx.Response | httpx.HTTPError
 
 
 def load_page(name: str) -> dict[str, Any]:
@@ -51,32 +54,87 @@ def pages_of(*names: str) -> Pages:
 
 @dataclass
 class FakeRegistry:
-    """MCP Registry over httpx.MockTransport: serves pages by cursor, records requests."""
+    """MCP Registry over httpx.MockTransport: serves pages by cursor and the latest version
+    of a server by name, records requests."""
 
     pages: Pages
     # Every request fails so, as on a registry that is down.
     fault: Fault | None = None
-    # Requests for a cursor fail so, one fault per request, then the page is served.
+    # Page requests for a cursor fail so, one fault per request, then the page is served.
     faults: dict[str | None, list[Fault]] = field(default_factory=dict)
-    # Set: every answer waits for it, as a slow registry would.
+    # Set: every page answer waits for it, as a registry read for minutes would.
     hold: anyio.Event | None = None
+    # Requests by name fail so: all of them, or those for one name.
+    by_name_fault: Fault | None = None
+    name_faults: dict[str, Fault] = field(default_factory=dict)
+    # Set: every answer by name waits for it.
+    by_name_hold: anyio.Event | None = None
     requests: list[httpx.Request] = field(default_factory=list)
+    by_name_in_flight: int = 0
+    max_by_name_in_flight: int = 0
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        name = _asked_name(request)
+        if name is not None:
+            return await self._by_name(name)
         if self.hold is not None:
             await self.hold.wait()
         cursor = request.url.params.get("cursor")
         queued = self.faults.get(cursor)
-        fault = queued.pop(0) if queued else self.fault
-        if isinstance(fault, httpx.HTTPError):
-            raise fault
-        if fault is not None:
-            return httpx.Response(fault, text="registry failed on purpose")
-        return httpx.Response(200, json=self.pages[cursor])
+        return _answer(queued.pop(0) if queued else self.fault, self.pages.get(cursor))
+
+    async def _by_name(self, name: str) -> httpx.Response:
+        self.by_name_in_flight += 1
+        self.max_by_name_in_flight = max(self.max_by_name_in_flight, self.by_name_in_flight)
+        try:
+            if self.by_name_hold is not None:
+                await self.by_name_hold.wait()
+        finally:
+            self.by_name_in_flight -= 1
+        fault = self.name_faults.get(name, self.by_name_fault or self.fault)
+        found = [
+            item
+            for page in self.pages.values()
+            for item in page["servers"]
+            if item["server"].get("name") == name and _is_latest(item)
+        ]
+        if fault is None and not found:
+            return httpx.Response(404, json={"title": "Not Found", "status": 404})
+        return _answer(fault, found[-1] if found else None)
+
+    def page_requests(self) -> list[httpx.Request]:
+        return [r for r in self.requests if _asked_name(r) is None]
 
     def cursors(self) -> list[str | None]:
-        return [r.url.params.get("cursor") for r in self.requests]
+        return [r.url.params.get("cursor") for r in self.page_requests()]
+
+    def asked_by_name(self) -> list[str]:
+        return [n for r in self.requests if (n := _asked_name(r)) is not None]
+
+
+_BY_NAME = re.compile(r"^/v0/servers/([^/]+)/versions/latest$")
+
+
+def _asked_name(request: httpx.Request) -> str | None:
+    # raw_path: the name's "/" is sent as %2F, which url.path would decode.
+    match = _BY_NAME.match(request.url.raw_path.decode().split("?")[0])
+    return unquote(match[1]) if match else None
+
+
+def _answer(fault: Fault | None, body: object) -> httpx.Response:
+    if isinstance(fault, httpx.HTTPError):
+        raise fault
+    if isinstance(fault, httpx.Response):
+        return fault
+    if fault is not None:
+        return httpx.Response(fault, text="registry failed on purpose")
+    return httpx.Response(200, json=body)
+
+
+def _is_latest(item: dict[str, Any]) -> bool:
+    official = item.get("_meta", {}).get("io.modelcontextprotocol.registry/official", {})
+    return bool(official.get("isLatest", True))
 
 
 # The registry's state is set before the app starts, because the app loads the
@@ -102,15 +160,66 @@ def registry_slow() -> bool:
 
 
 @pytest.fixture
+def registry_by_name_slow() -> bool:
+    return False
+
+
+@pytest.fixture
 def registry(
     registry_pages: Pages,
     registry_fault: Fault | None,
     registry_faults: dict[str | None, list[Fault]],
     registry_slow: bool,
+    registry_by_name_slow: bool,
 ) -> FakeRegistry:
     return FakeRegistry(
-        registry_pages, registry_fault, registry_faults, anyio.Event() if registry_slow else None
+        registry_pages,
+        registry_fault,
+        registry_faults,
+        hold=anyio.Event() if registry_slow else None,
+        by_name_hold=anyio.Event() if registry_by_name_slow else None,
     )
+
+
+# Servers of the fixture pages, plus one the registry does not have.
+RECOMMENDED_IN_REGISTRY = frozenset(
+    {
+        "io.github.modelcontextprotocol/server-fetch",
+        "io.github.modelcontextprotocol/server-git",
+        "io.github.modelcontextprotocol/server-memory",
+        "io.github.modelcontextprotocol/server-time",
+        "io.github.modelcontextprotocol/server-sequential-thinking",
+        "io.github.microsoft/playwright-mcp",
+        "io.github.upstash/context7",
+    }
+)
+NOT_IN_REGISTRY = "io.github.example/gone-from-registry"
+
+
+@pytest.fixture
+def recommended() -> frozenset[str]:
+    return RECOMMENDED_IN_REGISTRY | {NOT_IN_REGISTRY}
+
+
+@pytest.fixture
+def recommended_concurrency() -> int:
+    return 8
+
+
+@pytest.fixture
+def sleeps() -> list[float]:
+    """Pauses the registry client took between retries, in order."""
+    return []
+
+
+@pytest.fixture
+def registry_sleep(sleeps: list[float]) -> Callable[[float], Awaitable[None]]:
+    # Recorded, not waited: a test checks the pause, it does not sit through it.
+    async def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        await anyio.lowlevel.checkpoint()
+
+    return sleep
 
 
 @pytest.fixture
@@ -150,6 +259,9 @@ def deps(
     refresh_interval: float,
     failure_retry: float,
     body_warn_bytes: int,
+    recommended: frozenset[str],
+    recommended_concurrency: int,
+    registry_sleep: Callable[[float], Awaitable[None]],
     fake_mcp: FakeMcp,
     fake_local_models: FakeLocalModels,
     fake_runtimes: RuntimesPort,
@@ -171,6 +283,9 @@ def deps(
             retry_delays_s=(0, 0, 0),
             failure_retry_s=failure_retry,
             body_warn_bytes=body_warn_bytes,
+            recommended=recommended,
+            recommended_concurrency=recommended_concurrency,
+            sleep=registry_sleep,
         ),
         mcp=fake_mcp,
         local_models=fake_local_models,

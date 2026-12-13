@@ -5,8 +5,10 @@ Only the fields the catalog uses are modelled; the rest of an answer is ignored.
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Sequence
+import random
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -81,13 +83,27 @@ class _Page(BaseModel):
     metadata: _Metadata = Field(default_factory=_Metadata)
 
 
+Sleep = Callable[[float], Awaitable[None]]
+
+# A pause the registry asks for with Retry-After is kept up to this long.
+MAX_RETRY_AFTER_S = 60.0
+# Pauses are stretched by up to this share, so clients told the same pause do not all
+# come back at once.
+JITTER = 0.25
+
+
 class Registry:
     def __init__(
-        self, http: httpx.AsyncClient, base_url: str, retry_delays_s: Sequence[float]
+        self,
+        http: httpx.AsyncClient,
+        base_url: str,
+        retry_delays_s: Sequence[float],
+        sleep: Sleep = asyncio.sleep,
     ) -> None:
         self._http = http
         self._url = base_url.rstrip("/") + "/v0/servers"
         self._retry_delays_s = retry_delays_s
+        self._sleep = sleep
 
     async def servers(self) -> AsyncIterator[Item]:
         """Every valid server record, page by page; RegistryError if a page cannot be had."""
@@ -96,17 +112,68 @@ class Registry:
         params = {"limit": str(PAGE_SIZE), "version": "latest"}
         while True:
             page = await self._page(params)
-            for item in _valid_items(page.servers, params.get("cursor")):
+            for item in _valid_items(page.servers, f"cursor {params.get('cursor')!r}"):
                 yield item
             if not page.metadata.next_cursor:
                 return
             params["cursor"] = page.metadata.next_cursor
+
+    async def latest(self, names: Iterable[str], concurrency: int) -> list[Item]:
+        """The latest record of each named server, at most `concurrency` asked for at once.
+
+        A name the registry has not got, or refuses (4xx), or answers with an invalid
+        record, is skipped. A network error, 5xx or 429 stops the whole lot with
+        RegistryError and no retry: the next request would likely fail the same way.
+        """
+        limit = asyncio.Semaphore(concurrency)
+        failed = False
+
+        async def one(name: str) -> Item | None:
+            nonlocal failed
+            async with limit:
+                # The task group cancels the rest only after this failure is out of the
+                # semaphore, so the next waiter would still go ask.
+                if failed:
+                    return None
+                try:
+                    return await self._latest(name)
+                except RegistryError:
+                    failed = True
+                    raise
+
+        try:
+            async with asyncio.TaskGroup() as group:
+                tasks = [group.create_task(one(name)) for name in sorted(names)]
+        except* RegistryError as e:
+            raise RegistryError(f"stopped asking by name: {e.exceptions[0]}") from None
+        return [item for task in tasks if (item := task.result()) is not None]
+
+    async def _latest(self, name: str) -> Item | None:
+        url = f"{self._url}/{quote(name, safe='')}/versions/latest"
+        try:
+            response = await self._http.get(url)
+        except httpx.TransportError as e:
+            raise RegistryError(f"GET {url} failed: {e!r}") from None
+        if response.status_code >= 500 or response.status_code == 429:
+            raise RegistryError(f"GET {url} answered {response.status_code}")
+        if response.status_code == 404:
+            log.warning("registry: %s not found", name)
+            return None
+        if not response.is_success:
+            log.warning("registry: %s skipped: answered %d", name, response.status_code)
+            return None
+        try:
+            return Item.model_validate_json(response.content)
+        except ValidationError as e:
+            log.warning("registry: %s skipped: invalid record: %s", name, _first_error(e))
+            return None
 
     # Reading the whole registry takes minutes: one hiccup on the way must not throw
     # the pages already read away, so a page is asked for again before giving up.
     async def _page(self, params: dict[str, str]) -> _Page:
         delays = iter(self._retry_delays_s)
         while True:
+            retry_after: float | None = None
             try:
                 response = await self._http.get(self._url, params=params)
             except httpx.TransportError as e:
@@ -117,11 +184,25 @@ class Registry:
                 error = f"GET {self._url} answered {response.status_code}"
                 if response.status_code < 500 and response.status_code != 429:
                     raise RegistryError(error)
+                retry_after = _retry_after_s(response)
             delay = next(delays, None)
             if delay is None:
                 raise RegistryError(error)
-            log.info("%s, retrying in %s s", error, delay)
-            await asyncio.sleep(delay)
+            if retry_after is not None:
+                delay = max(delay, retry_after)
+            delay = min(delay * random.uniform(1, 1 + JITTER), MAX_RETRY_AFTER_S)
+            log.info("%s, retrying in %.1f s", error, delay)
+            await self._sleep(delay)
+
+
+def _retry_after_s(response: httpx.Response) -> float | None:
+    """Retry-After of a 429 in seconds; the HTTP-date form is not worth parsing here."""
+    if response.status_code != 429:
+        return None
+    try:
+        return max(0.0, float(response.headers.get("Retry-After", "")))
+    except ValueError:
+        return None
 
 
 def _parse(response: httpx.Response, params: dict[str, str]) -> _Page:
@@ -133,7 +214,7 @@ def _parse(response: httpx.Response, params: dict[str, str]) -> _Page:
         ) from None
 
 
-def _valid_items(servers: list[dict[str, Any]], cursor: str | None) -> list[Item]:
+def _valid_items(servers: list[dict[str, Any]], where: str) -> list[Item]:
     items: list[Item] = []
     first: ValidationError | None = None
     for raw in servers:
@@ -143,8 +224,8 @@ def _valid_items(servers: list[dict[str, Any]], cursor: str | None) -> list[Item
             first = first or e
     if first is not None:
         log.warning(
-            "registry page at cursor %r: skipped %d invalid servers, first: %s",
-            cursor,
+            "registry page at %s: skipped %d invalid servers, first: %s",
+            where,
             len(servers) - len(items),
             _first_error(first),
         )

@@ -21,7 +21,14 @@ from tests.fakes.mock_http import MockHandler, MockHttpFactory
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(core_url="http://core.test", core_token="test-service-token", data_dir=tmp_path)
+    return Settings(
+        core_url="http://core.test",
+        core_token="test-service-token",
+        data_dir=tmp_path,
+        # Nothing listens at core.test: the watch would stop the test run with SIGTERM.
+        # Its own tests set a short interval and a real socket.
+        core_watch_interval_s=86400,
+    )
 
 
 @pytest.fixture

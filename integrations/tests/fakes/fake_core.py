@@ -77,8 +77,13 @@ class FakeCore:
         self.deleted_models: set[str] = set()
         # Names of MCP servers the user has deleted: put_tools and patch_server get 404.
         self.deleted_servers: set[str] = set()
-        # Every /internal/* call fails with this status, as a broken core would.
+        # Every call fails with this status, as a broken core would.
         self.fail_with: int | None = None
+        # The core's MCP catalog: what the last PUT /internal/mcp/catalog sent, or what a
+        # test puts here as left by an earlier run. GET /api/mcp/catalog reads it.
+        self.catalog: list[dict[str, Any]] = []
+        # GET /api/mcp/catalog fails with this status.
+        self.catalog_read_fails_with: int | None = None
         self.app = self._build_app()
 
     def _build_app(self) -> FastAPI:
@@ -102,8 +107,24 @@ class FakeCore:
             self.calls.append((request.method, request.url.path, await request.json()))
 
         @app.put("/internal/mcp/catalog", status_code=204)
-        async def put_catalog(request: Request, _: _Catalog) -> None:
+        async def put_catalog(request: Request, body: _Catalog) -> None:
             await record(request)
+            self.catalog = [e.model_dump() for e in body.entries]
+
+        # Reads are not recorded in calls: those are what the service reported.
+        @app.get("/api/mcp/catalog", response_model=None)
+        async def list_catalog(recommended: bool = False) -> JSONResponse:
+            if self.catalog_read_fails_with is not None:
+                return _error(
+                    self.catalog_read_fails_with, "internal_error", "the core failed on purpose"
+                )
+            data = [
+                {k: e[k] for k in ("registry_name", "version", "description", "package_type")}
+                | {"is_recommended": e["is_recommended"]}
+                for e in self.catalog
+                if e["is_recommended"] or not recommended
+            ]
+            return JSONResponse({"data": data})
 
         async def record_server(request: Request, name: str) -> JSONResponse | None:
             await record(request)

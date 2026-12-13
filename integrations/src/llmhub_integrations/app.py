@@ -1,5 +1,9 @@
+import asyncio
+import contextlib
 import logging
-from collections.abc import AsyncIterator
+import os
+import signal
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
@@ -9,6 +13,7 @@ from fastapi import FastAPI
 
 from llmhub_integrations.auth import RequireToken
 from llmhub_integrations.core_client import CoreClient
+from llmhub_integrations.core_watch import watch_core
 from llmhub_integrations.errors import install_error_handlers
 from llmhub_integrations.local_models.router import router as local_models_router
 from llmhub_integrations.local_models.service import LocalModels
@@ -29,6 +34,12 @@ from llmhub_integrations.settings import Settings
 log = logging.getLogger(__name__)
 
 
+# As if the core sent SIGTERM: uvicorn stops and runs the lifespan shutdown, which stops
+# the MCP servers.
+def _terminate() -> None:
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
 @dataclass
 class Deps:
     settings: Settings
@@ -39,15 +50,26 @@ class Deps:
     mcp: McpPort
     local_models: LocalModelsPort
     runtimes: RuntimesPort
+    # Called once the core is gone (core_watch.py).
+    stop: Callable[[], None] = _terminate
 
 
 def create_app(deps: Deps) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await deps.catalog.start()
+        s = deps.settings
+        # A task, not a task group: the lifespan may be left from another task than the
+        # one it was entered in.
+        watch = asyncio.create_task(
+            watch_core(s.core_url, deps.stop, s.core_watch_interval_s, s.core_watch_misses)
+        )
         try:
             yield
         finally:
+            watch.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await watch
             await _close(deps)
 
     app = FastAPI(lifespan=lifespan, openapi_url=None, docs_url=None, redoc_url=None)
