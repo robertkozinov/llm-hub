@@ -16,5 +16,6 @@
 14. [Веб-режим GUI на :4001 и прокси Go-части](0014-gui-web-mode-and-proxy.md)
 15. [Ollama живёт отдельно от сервиса интеграций](0015-ollama-lifetime.md)
 16. [Что из MCP Registry попадает в каталог](0016-mcp-catalog-scope.md)
+17. [Инструменты для моделей, которых нет в справочнике](0017-tools-for-unknown-models.md)
 
 Контракты ядра, GUI и сервиса интеграций — в [`docs/api.md`](../api.md).

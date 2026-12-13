@@ -65,9 +65,11 @@ func newGatewayWith(t *testing.T, opt func(*Deps), upstreams ...http.Handler) *g
 	return startGateway(t, db, keys, opt)
 }
 
-// testCatalog knows two models of "fake": a chat model with a price and an embedding model.
+// testCatalog knows three models of "fake": a chat model with a price, a chat model
+// that cannot call tools and an embedding model.
 const testCatalog = `{"fake":{"models":{
 	"m1":{"name":"Model One","limit":{"context":1000,"output":100},"cost":{"input":1.5,"output":2},"tool_call":true},
+	"m0":{"name":"Model Zero","tool_call":false},
 	"emb":{"name":"Embedder","modalities":{"output":["embedding"]}}}}}`
 
 func startGateway(t *testing.T, db *store.DB, keys *testSecrets, opt func(*Deps)) *gateway {
