@@ -48,7 +48,8 @@ def deps(
     system: FakeSystem,
 ) -> Deps:
     http = mock_http(outside.handle)
-    runtimes = Runtimes(settings, http, system)
+    # Pull tests follow the macOS path, where the service downloads Ollama itself.
+    runtimes = Runtimes(settings, http, system, platform="darwin")
     return Deps(
         settings=settings,
         http=core_http,
