@@ -136,6 +136,8 @@ export interface ScriptedCall {
 /** One answer of the model: its text in pieces as they stream, then its tool calls. */
 export interface ScriptedReply {
   reasoning?: string;
+  /** The model thinks until the client leaves: a turn caught in progress for a snapshot. */
+  hold?: boolean;
   content?: string[];
   calls?: ScriptedCall[];
   usage: Usage;
@@ -155,7 +157,19 @@ export const figure8Message = "добавь в docs/api.md раздел про �
 /** Figure 8's chat: the snapshot creates it through the API with this title and model. */
 export const figure8Chat = { title: "Обновить документацию API", model: "ollama/qwen2.5-coder:7b" };
 
+/** A turn that stays at «думает…»: the snapshot of the turn's line. */
+export const thinkingMessage = "сравни REST и gRPC по задержке";
+
 export const scripts: Record<string, Script> = {
+  [thinkingMessage]: {
+    replies: [
+      {
+        reasoning: "Нужно сравнить задержку: HTTP/1.1 и JSON против HTTP/2 и Protobuf.",
+        hold: true,
+        usage: usage(0, 0),
+      },
+    ],
+  },
   [figure8Message]: {
     replies: [
       {

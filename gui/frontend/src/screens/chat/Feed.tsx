@@ -1,4 +1,4 @@
-import { memo, useId, useState } from "react";
+import { memo, useId, useState, type ReactNode } from "react";
 import type { ToolDecision } from "../../api/types";
 import { errorText } from "../../i18n";
 import { Button } from "../../ui/Button";
@@ -229,9 +229,11 @@ const Entry = memo(function Entry({
       );
     case "error":
       return (
-        <p role="alert" className={styles.error}>
-          {item.text}
-        </p>
+        <div role="alert" className={styles.turnError}>
+          <p className={styles.error}>{item.text}</p>
+          {item.detail && <p className={styles.muted}>{item.detail}</p>}
+          {item.hint && <p>{item.hint}</p>}
+        </div>
       );
   }
 });
@@ -241,9 +243,11 @@ type Props = {
   /** Tokens the model generated in the running turn, for the approval card. */
   turnTokens: number;
   onDecide: Decide;
+  /** The line of the running turn, under the last message. */
+  children?: ReactNode;
 };
 
-export function Feed({ items, turnTokens, onDecide }: Props) {
+export function Feed({ items, turnTokens, onDecide, children }: Props) {
   return (
     <div role="log" aria-label="Диалог" className={`${styles.feed} selectable`}>
       {items.map((item) => (
@@ -255,6 +259,7 @@ export function Feed({ items, turnTokens, onDecide }: Props) {
           onDecide={onDecide}
         />
       ))}
+      {children}
     </div>
   );
 }

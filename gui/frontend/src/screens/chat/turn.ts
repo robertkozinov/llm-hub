@@ -36,7 +36,14 @@ export type FeedItem =
       /** Set while the call waits for the user: its number among the turn's calls. */
       approvalStep: number | null;
     }
-  | { kind: "error"; key: string; text: string };
+  | {
+      kind: "error";
+      key: string;
+      text: string;
+      /** What the provider said, when the dictionary text hides it. */
+      detail?: string;
+      hint?: string;
+    };
 
 /** A file sent with a message travels as a text part in this wrapper (images as image_url). */
 export function fileText(name: string, text: string): string {
@@ -112,6 +119,8 @@ export interface Turn {
   /** Tokens the model generated in this turn. */
   completionTokens: number;
   usage: Usage | null;
+  /** Date.now() when the message was sent: the turn's line counts seconds from it. */
+  startedAt: number;
 }
 
 export const idleTurn: Turn = {
@@ -120,7 +129,29 @@ export const idleTurn: Turn = {
   calls: 0,
   completionTokens: 0,
   usage: null,
+  startedAt: 0,
 };
+
+/** What the model is busy with while a turn runs, for the line under the feed. */
+export type Activity =
+  | { kind: "thinking" }
+  | { kind: "writing" }
+  | { kind: "calling"; server: string; tool: string }
+  | { kind: "approval" };
+
+export function activity(turn: Turn): Activity | null {
+  if (!turn.running) return null;
+  if (turn.items.some((it) => it.kind === "tool" && it.approvalStep !== null)) {
+    return { kind: "approval" };
+  }
+  const last = turn.items.at(-1);
+  if (last?.kind === "tool" && last.status === "pending") {
+    return { kind: "calling", server: last.server, tool: last.tool };
+  }
+  // Reasoning alone is still thinking; an ended answer means the next step has not begun.
+  if (last?.kind === "assistant" && last.text && !last.settled) return { kind: "writing" };
+  return { kind: "thinking" };
+}
 
 function updateTool(items: FeedItem[], id: number, patch: Partial<FeedItem & { kind: "tool" }>) {
   return items.map((it) => (it.kind === "tool" && it.callId === id ? { ...it, ...patch } : it));
@@ -191,7 +222,7 @@ export function applyEvent(turn: Turn, event: ChatEvent, key: string): Turn {
         }),
       };
     case "error":
-      return { ...turn, items: [...turn.items, errorItem(key, event.error)] };
+      return { ...turn, items: [...turn.items, turnErrorItem(key, event.error)] };
     case "done":
       return { ...turn, running: false };
   }
@@ -199,6 +230,40 @@ export function applyEvent(turn: Turn, event: ChatEvent, key: string): Turn {
 
 export function errorItem(key: string, error: unknown): FeedItem {
   return { kind: "error", key, text: errorText(error) };
+}
+
+/** Codes whose message comes from the provider; others are the core's or the client's own. */
+const PROVIDER_CODES = new Set([
+  "unsupported_parameter",
+  "invalid_value",
+  "rate_limit_exceeded",
+  "provider_error",
+  "provider_auth_failed",
+  "provider_timeout",
+  "provider_unavailable",
+]);
+
+/**
+ * An error of a turn. The core passes tools to models the catalog does not know, and a provider
+ * without tools refuses them under a general code: its own words and a way out are shown too.
+ */
+export function turnErrorItem(key: string, error: unknown): FeedItem {
+  const text = errorText(error);
+  const { code, message, param } = (typeof error === "object" && error !== null ? error : {}) as {
+    code?: unknown;
+    message?: unknown;
+    param?: unknown;
+  };
+  if (typeof code !== "string" || !PROVIDER_CODES.has(code)) return { kind: "error", key, text };
+  const said = typeof message === "string" && message !== text ? message : "";
+  const tools = (code === "unsupported_parameter" && param === "tools") || /tool/i.test(said);
+  return {
+    kind: "error",
+    key,
+    text,
+    ...(said && { detail: said }),
+    ...(tools && { hint: "Выберите другую модель или выключите MCP-серверы" }),
+  };
 }
 
 function settle(items: FeedItem[]): FeedItem[] {

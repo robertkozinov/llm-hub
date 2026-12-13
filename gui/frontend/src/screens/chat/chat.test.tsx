@@ -1,11 +1,12 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ChatEvent, McpServer } from "../../api/types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChatEvent, McpServer, Model } from "../../api/types";
 import { errorsRu } from "../../i18n/errors.ru";
 import { createChatCore } from "../../mocks/handlers/chat";
 import { mcpServers } from "../../mocks/data/mcp";
+import { models } from "../../mocks/data/models";
 import { apiError, list } from "../../mocks/handlers/respond";
 import { server } from "../../mocks/server";
 import { renderApp } from "../../test/render";
@@ -63,7 +64,7 @@ const toolCall = (id: number, tool: string, args: Record<string, unknown>): Chat
 async function send(text: string) {
   const input = await screen.findByRole("textbox", { name: "Сообщение" });
   await userEvent.type(input, text);
-  await userEvent.keyboard("{Meta>}{Enter}{/Meta}");
+  await userEvent.keyboard("{Enter}");
 }
 
 const feed = () => screen.findByRole("log", { name: "Диалог" });
@@ -523,25 +524,6 @@ describe("conversation", () => {
     await waitFor(() => expect(screen.queryByText("/научный-стиль")).not.toBeInTheDocument());
   });
 
-  it("the model picker works from the keyboard", async () => {
-    const patches: unknown[] = [];
-    server.use(
-      http.patch("/api/conversations/:id", async ({ request }) => {
-        patches.push(await request.clone().json());
-        return undefined;
-      }),
-    );
-    renderApp("/chat/1");
-    await screen.findByRole("heading", { level: 1, name: "REST и gRPC" });
-
-    await userEvent.keyboard("{Meta>}k{/Meta}");
-    expect(await screen.findByRole("option", { name: /claude-sonnet/ })).toHaveFocus();
-    await userEvent.keyboard("{ArrowDown}{Enter}");
-
-    expect(patches).toEqual([{ model: "openai/gpt-4o-mini" }]);
-    expect(screen.queryByRole("listbox", { name: "Модели" })).not.toBeInTheDocument();
-  });
-
   it("Escape closes the model list without stopping the turn", async () => {
     const stream = openStream([{ type: "message.start", message_id: 300 }]);
     server.use(http.post(MESSAGES, () => stream.response()));
@@ -693,5 +675,521 @@ describe("conversation", () => {
     expect(within(card).getByText("+ line 200")).toBeVisible();
     expect(within(card).queryByText("+ line 201")).not.toBeInTheDocument();
     expect(within(card).getByText("… ещё 50 строк")).toBeVisible();
+  });
+});
+
+describe("sending", () => {
+  /** Records each message the core takes and answers it at once. */
+  function recordMessages() {
+    const sent: unknown[] = [];
+    server.use(
+      http.post(MESSAGES, async ({ request }) => {
+        sent.push(await request.json());
+        return streamed([...answer("Ок."), { type: "done" }]);
+      }),
+    );
+    return sent;
+  }
+
+  it.each([
+    { name: "Enter", text: "вопрос", keys: "{Enter}" },
+    { name: "⌘↩", text: "вопрос", keys: "{Meta>}{Enter}{/Meta}" },
+    { name: "Ctrl+↩", text: "вопрос", keys: "{Control>}{Enter}{/Control}" },
+    // A path starts with «/» like a skill, but no skill matches it.
+    { name: "Enter on a path", text: "/etc/hosts", keys: "{Enter}" },
+    { name: "Enter on an unknown skill", text: "/нетакого", keys: "{Enter}" },
+  ])("$name sends the message", async ({ text, keys }) => {
+    const sent = recordMessages();
+    renderApp("/chat/1");
+    const input = await screen.findByRole("textbox", { name: "Сообщение" });
+
+    await userEvent.type(input, text);
+    await userEvent.keyboard(keys);
+
+    expect(await within(await feed()).findByText("Ок.")).toBeVisible();
+    expect(sent).toEqual([{ content: text }]);
+    expect(input).toHaveValue("");
+  });
+
+  // Each case is followed by a click on «Отправить»: the core takes that one message only.
+  it.each([
+    {
+      name: "Shift+Enter makes a new line",
+      text: "вопрос",
+      press: () => userEvent.keyboard("{Shift>}{Enter}{/Shift}"),
+      value: "вопрос\n",
+    },
+    {
+      name: "Enter during an IME composition",
+      text: "вопрос",
+      press: async () => {
+        fireEvent.keyDown(screen.getByRole("textbox", { name: "Сообщение" }), {
+          key: "Enter",
+          isComposing: true,
+        });
+      },
+      value: "вопрос",
+    },
+    {
+      // WebKit sends the Enter that commits a composition with isComposing false, keyCode 229.
+      name: "Enter committing an IME composition in WebKit",
+      text: "вопрос",
+      press: async () => {
+        fireEvent.keyDown(screen.getByRole("textbox", { name: "Сообщение" }), {
+          key: "Enter",
+          keyCode: 229,
+        });
+      },
+      value: "вопрос",
+    },
+    {
+      name: "Enter on an empty input",
+      text: "",
+      press: () => userEvent.keyboard("{Enter}"),
+      value: "",
+    },
+  ])("$name does not send", async ({ text, press, value }) => {
+    const sent = recordMessages();
+    renderApp("/chat/1");
+    const input = await screen.findByRole("textbox", { name: "Сообщение" });
+    await userEvent.click(input);
+    if (text) await userEvent.type(input, text);
+
+    await press();
+
+    expect(input).toHaveValue(value);
+    expect(screen.getByText("↩ отправить")).toBeVisible();
+    await userEvent.type(input, "дальше");
+    await userEvent.click(screen.getByRole("button", { name: "Отправить" }));
+    await within(await feed()).findByText("Ок.");
+    expect(sent).toEqual([{ content: `${value}дальше` }]);
+  });
+
+  it("Enter during a turn sends nothing more", async () => {
+    const sent: unknown[] = [];
+    const stream = openStream([{ type: "message.start", message_id: 300 }]);
+    server.use(
+      http.post(MESSAGES, async ({ request }) => {
+        sent.push(await request.json());
+        return stream.response();
+      }),
+    );
+    renderApp("/chat/1");
+    await send("вопрос");
+    await screen.findByRole("button", { name: "Остановить" });
+
+    await userEvent.keyboard("{Enter}");
+    stream.push(...answer("Ок."), { type: "done" });
+    stream.close();
+
+    await within(await feed()).findByText("Ок.");
+    expect(sent).toEqual([{ content: "вопрос" }]);
+  });
+
+  it("Enter in the open skill list picks the skill, not sends", async () => {
+    const sent = recordMessages();
+    const patches: unknown[] = [];
+    server.use(
+      http.patch("/api/conversations/:id", async ({ request }) => {
+        patches.push(await request.clone().json());
+        return undefined;
+      }),
+    );
+    renderApp("/chat/1");
+    const input = await screen.findByRole("textbox", { name: "Сообщение" });
+
+    await userEvent.type(input, "/code");
+    await screen.findByRole("option", { name: /\/code-review/ });
+    await userEvent.keyboard("{Enter}");
+
+    expect(input).toHaveValue("");
+    await waitFor(() => expect(patches).toEqual([{ skill_id: 2 }]));
+    await send("вопрос");
+    await within(await feed()).findByText("Ок.");
+    expect(sent).toEqual([{ content: "вопрос" }]);
+  });
+});
+
+describe("what the model is doing", () => {
+  const line = () => screen.findByRole("status");
+  const approval = (id: number): ChatEvent => ({
+    type: "approval_required",
+    tool_call_id: id,
+    server: "filesystem",
+    tool: "write_file",
+    arguments: { path: "a.md", content: "x" },
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    { name: "nothing yet", events: [] as ChatEvent[], text: "думает…" },
+    {
+      name: "reasoning",
+      events: [
+        { type: "message.start", message_id: 300 },
+        { type: "delta", reasoning: "Сначала прочитаю файл." },
+      ] as ChatEvent[],
+      text: "думает…",
+    },
+    {
+      name: "text",
+      events: [
+        { type: "message.start", message_id: 300 },
+        { type: "delta", content: "Начало ответа" },
+      ] as ChatEvent[],
+      text: "пишет…",
+    },
+    { name: "between answers", events: answer("Сейчас посмотрю."), text: "думает…" },
+    {
+      name: "a tool call",
+      events: toolCall(58, "read_file", { path: "a.md" }),
+      text: "вызывает filesystem.read_file…",
+    },
+    {
+      name: "an approval",
+      events: [...toolCall(58, "write_file", { path: "a.md", content: "x" }), approval(58)],
+      text: "ждёт подтверждения",
+    },
+  ])("the turn's line says what goes on: $name", async ({ events, text }) => {
+    const stream = openStream(events);
+    server.use(http.post(MESSAGES, () => stream.response()));
+    renderApp("/chat/1");
+
+    await send("вопрос");
+
+    const status = await line();
+    await waitFor(() => expect(status).toHaveTextContent(text));
+    expect(status).toHaveTextContent(/\d+ с$/);
+  });
+
+  it("the turn's line counts the seconds of the turn", async () => {
+    // Only the clock the line reads: the stream and user-event keep their real timers.
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const stream = openStream([{ type: "message.start", message_id: 300 }]);
+    server.use(http.post(MESSAGES, () => stream.response()));
+    renderApp("/chat/1");
+    await send("вопрос");
+    expect(await line()).toHaveTextContent(/0 с$/);
+
+    act(() => vi.advanceTimersByTime(2000));
+
+    expect(await line()).toHaveTextContent(/2 с$/);
+  });
+
+  it.each([
+    {
+      name: "done",
+      end: async (s: ReturnType<typeof openStream>) => {
+        s.push(...answer("Готово."), { type: "done" });
+        s.close();
+      },
+    },
+    {
+      name: "an error",
+      end: async (s: ReturnType<typeof openStream>) => {
+        s.push(
+          {
+            type: "error",
+            error: { message: "upstream 500", type: "api_error", code: "provider_error" },
+          },
+          { type: "done" },
+        );
+        s.close();
+      },
+    },
+    {
+      name: "a cut",
+      end: async (s: ReturnType<typeof openStream>) => s.close(),
+    },
+    {
+      name: "stop",
+      end: () => userEvent.click(screen.getByRole("button", { name: "Остановить" })),
+    },
+  ])("the turn's line goes away after $name", async ({ end }) => {
+    const stream = openStream([{ type: "message.start", message_id: 300 }]);
+    server.use(http.post(MESSAGES, () => stream.response()));
+    renderApp("/chat/1");
+    await send("вопрос");
+    await line();
+
+    await end(stream);
+
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox", { name: "Сообщение" })).toBeEnabled();
+  });
+});
+
+describe("model picker", () => {
+  const sonnet = models[0] as Model;
+  const catalog: Model[] = [
+    ...models,
+    {
+      ...sonnet,
+      id: "google/gemini-2.5-pro",
+      provider: "google",
+      name: "gemini-2.5-pro",
+      display_name: "Gemini 2.5 Pro",
+    },
+    {
+      ...sonnet,
+      id: "google/gemini-2.0-flash",
+      provider: "google",
+      name: "gemini-2.0-flash",
+      display_name: "Gemini 2.0 Flash",
+    },
+    {
+      ...sonnet,
+      id: "google/gemini-1.0-pro",
+      provider: "google",
+      name: "gemini-1.0-pro",
+      display_name: "Gemini 1.0 Pro",
+      deprecated: true,
+    },
+    {
+      ...sonnet,
+      id: "openai/gpt-4o",
+      provider: "openai",
+      name: "gpt-4o",
+      display_name: "gpt-4o",
+      favorite: true,
+    },
+  ];
+  const listbox = () => screen.getByRole("listbox", { name: "Модели" });
+  const search = () => screen.getByRole("combobox", { name: "Поиск модели" });
+  const openPicker = async () => {
+    await userEvent.click(await screen.findByRole("button", { name: /claude-sonnet/ }));
+    expect(search()).toHaveFocus();
+  };
+  const recordPatches = () => {
+    const patches: unknown[] = [];
+    server.use(
+      http.patch("/api/conversations/:id", async ({ request }) => {
+        patches.push(await request.clone().json());
+        return undefined;
+      }),
+    );
+    return patches;
+  };
+
+  beforeEach(() => {
+    server.use(http.get("/api/models", () => list(catalog)));
+  });
+
+  it("groups models: favorites first, then by provider and name, deprecated hidden", async () => {
+    renderApp("/chat/1");
+    await openPicker();
+
+    const expected = [
+      ["Избранное", ["gpt-4o openai"]],
+      ["anthropic", ["✓claude-sonnet"]],
+      ["google", ["Gemini 2.0 Flash", "Gemini 2.5 Pro"]],
+      ["ollama", ["Qwen2.5-Coder-3B-Instruct", "qwen2.5-coder:7b"]],
+      ["openai", ["gpt-4o-mini"]],
+    ] as const;
+    const groups = expected.map(([name]) => within(listbox()).getByRole("group", { name }));
+    expect(within(listbox()).getAllByRole("group")).toEqual(groups);
+    expect(
+      groups.map((g) =>
+        within(g)
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ),
+    ).toEqual(expected.map(([, names]) => names));
+    expect(within(listbox()).getByRole("option", { name: "claude-sonnet" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("the chat's own model shows even when deprecated", async () => {
+    server.use(
+      http.get("/api/models", () =>
+        list(catalog.map((m) => (m.id === sonnet.id ? { ...m, deprecated: true } : m))),
+      ),
+    );
+    renderApp("/chat/1");
+    await openPicker();
+
+    expect(within(listbox()).getByRole("option", { name: "claude-sonnet" })).toBeVisible();
+    expect(within(listbox()).queryByRole("option", { name: "Gemini 1.0 Pro" })).toBeNull();
+  });
+
+  it.each([
+    { query: "GEMINI", names: ["Gemini 1.0 Pro", "Gemini 2.0 Flash", "Gemini 2.5 Pro"] },
+    { query: "openai", names: ["gpt-4o openai", "gpt-4o-mini"] },
+    { query: "google flash", names: ["Gemini 2.0 Flash"] },
+  ])("search «$query» keeps the matching models", async ({ query, names }) => {
+    renderApp("/chat/1");
+    await openPicker();
+
+    await userEvent.type(search(), query);
+
+    expect(
+      within(listbox())
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(names);
+  });
+
+  it("a search with no match says so", async () => {
+    renderApp("/chat/1");
+    await openPicker();
+
+    await userEvent.type(search(), "нет такой");
+
+    expect(within(listbox()).queryAllByRole("option")).toEqual([]);
+    expect(screen.getByRole("status")).toHaveTextContent("Ничего не найдено");
+  });
+
+  it("the list says it is loading until the models come", async () => {
+    let release!: () => void;
+    const came = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get("/api/models", async () => {
+        await came;
+        return list(catalog);
+      }),
+    );
+    renderApp("/chat/1");
+    await screen.findByRole("heading", { level: 1, name: "REST и gRPC" });
+    await userEvent.click(screen.getByRole("button", { name: /claude-sonnet/ }));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Загрузка моделей…");
+    release();
+
+    expect(await within(listbox()).findByRole("option", { name: "claude-sonnet" })).toBeVisible();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { keys: "{ArrowDown}{Enter}", model: "google/gemini-2.0-flash" },
+    { keys: "{ArrowUp}{Enter}", model: "openai/gpt-4o" },
+    {
+      keys: "{ArrowDown}{ArrowDown}{ArrowDown}{Enter}",
+      model: "ollama/hf.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF:Q4_K_M",
+    },
+  ])("arrows and Enter from the search pick $model", async ({ keys, model }) => {
+    const patches = recordPatches();
+    renderApp("/chat/1");
+    await screen.findByRole("heading", { level: 1, name: "REST и gRPC" });
+
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    expect(await screen.findByRole("combobox", { name: "Поиск модели" })).toHaveFocus();
+    await userEvent.keyboard(keys);
+
+    await waitFor(() => expect(patches).toEqual([{ model }]));
+    expect(screen.queryByRole("listbox", { name: "Модели" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { query: "2.5", model: "google/gemini-2.5-pro" },
+    // The chat's model matches too, but a search starts from its first match.
+    { query: "o", model: "openai/gpt-4o" },
+  ])("Enter picks the first match of «$query»", async ({ query, model }) => {
+    const patches = recordPatches();
+    renderApp("/chat/1");
+    await openPicker();
+
+    await userEvent.type(search(), `${query}{Enter}`);
+
+    await waitFor(() => expect(patches).toEqual([{ model }]));
+  });
+
+  it("the Enter that commits an IME composition in the search picks nothing", async () => {
+    const patches = recordPatches();
+    renderApp("/chat/1");
+    await openPicker();
+    await userEvent.type(search(), "2.5");
+
+    fireEvent.keyDown(search(), { key: "Enter", keyCode: 229 });
+    fireEvent.keyDown(search(), { key: "Enter", isComposing: true });
+
+    expect(listbox()).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(patches).toEqual([{ model: "google/gemini-2.5-pro" }]));
+  });
+
+  it("hovering a model only marks it active", async () => {
+    renderApp("/chat/1");
+    await openPicker();
+    const mini = within(listbox()).getByRole("option", { name: "gpt-4o-mini" });
+
+    await userEvent.hover(mini);
+
+    expect(search()).toHaveFocus();
+    expect(search()).toHaveAttribute("aria-activedescendant", mini.id);
+    expect(search()).toHaveAttribute("aria-autocomplete", "list");
+    expect(within(listbox()).getByRole("option", { name: "claude-sonnet" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+});
+
+describe("turn errors", () => {
+  const hint = "Выберите другую модель или выключите MCP-серверы";
+  const failed = (error: Record<string, string>): ChatEvent[] => [
+    // The core may add param to the event's error, as to an HTTP one.
+    { type: "error", error: { type: "invalid_request_error", ...error } } as ChatEvent,
+    { type: "done" },
+  ];
+
+  it.each([
+    {
+      name: "a model without tools",
+      reply: () =>
+        streamed(
+          failed({ code: "unsupported_parameter", message: "model does not support tools" }),
+        ),
+      lines: [errorsRu.unsupported_parameter, "model does not support tools", hint],
+    },
+    {
+      name: "tools named by param",
+      reply: () =>
+        streamed(
+          failed({
+            code: "unsupported_parameter",
+            message: "Unrecognized request argument",
+            param: "tools",
+          }),
+        ),
+      lines: [errorsRu.unsupported_parameter, "Unrecognized request argument", hint],
+    },
+    {
+      name: "tools refused before the stream",
+      reply: () => apiError(400, "unsupported_parameter", "tool use is not supported", "tools"),
+      lines: [errorsRu.unsupported_parameter, "tool use is not supported", hint],
+    },
+    {
+      name: "a provider error",
+      reply: () => streamed(failed({ code: "provider_error", message: "upstream 500" })),
+      lines: [errorsRu.provider_error, "upstream 500"],
+    },
+    {
+      name: "a provider error without a message",
+      reply: () => streamed(failed({ code: "invalid_value", message: "" })),
+      lines: [errorsRu.invalid_value],
+    },
+    {
+      // The message is the client's own, not the provider's.
+      name: "a cut stream",
+      reply: () => streamed([{ type: "message.start", message_id: 300 }]),
+      lines: [errorsRu.stream_interrupted],
+    },
+    {
+      name: "a busy chat",
+      reply: () => apiError(409, "conversation_busy", "a turn is already running"),
+      lines: [errorsRu.conversation_busy],
+    },
+  ])("$name: the dictionary text, then what the provider said", async ({ reply, lines }) => {
+    server.use(http.post(MESSAGES, reply));
+    renderApp("/chat/1");
+
+    await send("вопрос");
+
+    const alert = await screen.findByRole("alert");
+    for (const line of lines) expect(within(alert).getByText(line)).toBeVisible();
+    expect(alert.textContent).toBe(lines.join(""));
   });
 });

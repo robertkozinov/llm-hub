@@ -20,16 +20,19 @@ import { Composer } from "./Composer";
 import { forgetPromptTokens, savedPromptTokens, savePromptTokens } from "./contextUsage";
 import { titleFrom } from "./format";
 import {
+  activity,
   applyEvent,
   endTurn,
   errorItem,
   historyItems,
   idleTurn,
+  turnErrorItem,
   userItem,
   type FeedItem,
   type Turn,
 } from "./turn";
 import { Feed } from "./Feed";
+import { TurnActivity } from "./TurnActivity";
 import { ModelPicker } from "./ModelPicker";
 import { NewChat } from "./NewChat";
 import { skillUsageKey, useSkills } from "../../api/queries";
@@ -62,7 +65,8 @@ export function Chat({ initialId, chatKey }: Props) {
   const [created, setCreated] = useState<Conversation | null>(null);
   const [patched, setPatched] = useState<Conversation | null>(null);
   const list = useConversations();
-  const models = useModels().data ?? [];
+  const modelsQuery = useModels();
+  const models = modelsQuery.data ?? [];
   const skills = useSkills().data ?? [];
 
   const [draftModel, setDraftModel] = useState("");
@@ -161,6 +165,8 @@ export function Chat({ initialId, chatKey }: Props) {
 
   const showError = (e: unknown) =>
     setTurn((t) => ({ ...t, items: [...t.items, errorItem(nextKey(), e)] }));
+  const showTurnError = (e: unknown) =>
+    setTurn((t) => ({ ...t, items: [...t.items, turnErrorItem(nextKey(), e)] }));
 
   const pickModel = (next: string) => {
     if (id === null) setDraftModel(next);
@@ -194,6 +200,7 @@ export function Chat({ initialId, chatKey }: Props) {
     setTurn((t) => ({
       ...t,
       running: true,
+      startedAt: Date.now(),
       calls: 0,
       completionTokens: 0,
       items: [...t.items, userItem(userKey, content)],
@@ -245,9 +252,9 @@ export function Chat({ initialId, chatKey }: Props) {
         setDraft(sentText);
         setFiles(sentFiles);
         setTurn((t) => ({ ...t, items: t.items.filter((it) => it.key !== userKey) }));
-        showError(e);
+        showTurnError(e);
       } else {
-        showError(e);
+        showTurnError(e);
       }
     } finally {
       abort.current = null;
@@ -271,6 +278,7 @@ export function Chat({ initialId, chatKey }: Props) {
   }, []);
 
   const isNew = id === null && items.length === 0;
+  const doing = activity(turn);
   const openSkills = () => setDraft("/");
 
   return (
@@ -281,6 +289,7 @@ export function Chat({ initialId, chatKey }: Props) {
           <>
             <ModelPicker
               models={models}
+              loading={modelsQuery.isPending}
               value={model}
               onChange={pickModel}
               open={picker}
@@ -306,7 +315,9 @@ export function Chat({ initialId, chatKey }: Props) {
             atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
           }}
         >
-          <Feed items={items} turnTokens={turn.completionTokens} onDecide={decide} />
+          <Feed items={items} turnTokens={turn.completionTokens} onDecide={decide}>
+            {doing && <TurnActivity activity={doing} startedAt={turn.startedAt} />}
+          </Feed>
         </div>
       )}
       <Composer
@@ -338,7 +349,7 @@ export function Chat({ initialId, chatKey }: Props) {
             />
           </span>
           <span className={`${styles.status} ${styles.shortcut}`}>
-            {turn.running ? "Esc остановить" : "⌘↩ отправить"}
+            {turn.running ? "Esc остановить" : "↩ отправить"}
           </span>
         </ScreenStatusBar>
       )}

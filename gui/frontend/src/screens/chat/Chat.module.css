@@ -246,6 +246,13 @@
   color: var(--error);
 }
 
+/* A turn's error: the dictionary text, the provider's words, a way out — one line each. */
+.turnError p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 /* The approval card of figure 8: yellow frame, header and buttons split by hairlines. */
 .approval {
   border: 1.5px solid var(--warning);
@@ -542,13 +549,72 @@
   background: var(--accent);
 }
 
+/* Hundreds of models: the list takes up to 60% of the window and scrolls under its search. */
 .modelMenu {
   top: calc(100% + 6px);
   right: 0;
   bottom: auto;
   left: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 300px;
+  max-height: 60vh;
+  overflow: hidden;
   font-family: var(--font-ui);
   font-size: var(--fs-ui);
+}
+
+/* Doubled class: outweighs the title bar width of SearchField's own module. */
+.modelSearch.modelSearch {
+  flex: none;
+  width: auto;
+  margin: 2px;
+}
+
+/* Positioned: the rows' offsetTop counts from the list, which scrolls by hand. */
+.modelList {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.modelGroupList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.modelGroup {
+  margin: 0;
+  padding: 6px 8px 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+/* One highlight: the row under the mouse or the arrows; the chat's model has only its mark. */
+.modelOption {
+  display: flex;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+  border-radius: var(--radius-s);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.modelOption[data-active] {
+  background: var(--bg-raised);
+}
+
+.check {
+  flex: none;
+  width: 12px;
+  color: var(--accent);
+  text-align: center;
 }
 
 .info {
@@ -595,4 +661,20 @@
 .menuItem:focus-visible {
   outline: none;
   background: var(--bg-raised);
+}
+
+/* The running turn's line under the feed: a braille spinner in the feed's monospace. */
+.activity {
+  display: flex;
+  gap: 1ch;
+  color: var(--text-muted);
+}
+
+.spinner {
+  width: 1ch;
+  color: var(--accent);
+}
+
+.elapsed {
+  margin-left: auto;
 }

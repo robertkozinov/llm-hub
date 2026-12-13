@@ -51,7 +51,8 @@ export function Composer({
           ...(skill && NO_SKILL.includes(skillQuery) ? [null] : []),
           ...skills.filter((s) => s.name.includes(skillQuery)),
         ];
-  const menuOpen = skillQuery !== undefined && !running;
+  // A path or an unknown name after «/» leaves no list: then Enter sends, Escape keeps the text.
+  const menuOpen = skillQuery !== undefined && !running && matching.length > 0;
   const canSend = !running && (value.trim() !== "" || files.length > 0);
 
   const pick = (next: Skill | null | undefined) => {
@@ -62,12 +63,18 @@ export function Composer({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // The Enter that commits an IME composition is the composition's; WebKit reports it with
+    // isComposing already false, but with keyCode 229.
+    if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) return;
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       if (canSend) onSend();
     } else if (menuOpen && e.key === "Enter") {
       e.preventDefault();
       pick(matching[active]);
+    } else if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      if (canSend) onSend();
     } else if (menuOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
@@ -93,7 +100,7 @@ export function Composer({
 
   return (
     <div className={styles.composer} data-running={running || undefined}>
-      {menuOpen && matching.length > 0 && (
+      {menuOpen && (
         <ul role="listbox" aria-label="Навыки" className={styles.menu}>
           {matching.map((s, i) => (
             <li
@@ -171,7 +178,7 @@ export function Composer({
             type="button"
             className={styles.send}
             aria-label="Отправить"
-            aria-keyshortcuts="Meta+Enter"
+            aria-keyshortcuts="Enter Meta+Enter Control+Enter"
             disabled={!canSend}
             onClick={onSend}
           >

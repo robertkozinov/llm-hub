@@ -104,6 +104,10 @@ export function createChatCore(): { handlers: HttpHandler[] } {
       const id = nextMessage;
       yield { type: "message.start", message_id: id } satisfies ChatEvent;
       if (reply.reasoning) yield { type: "delta", reasoning: reply.reasoning } satisfies ChatEvent;
+      if (reply.hold) {
+        await new Promise((resolve) => signal.addEventListener("abort", resolve));
+        return;
+      }
       for (const piece of reply.content ?? []) {
         yield { type: "delta", content: piece } satisfies ChatEvent;
       }
