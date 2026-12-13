@@ -7,9 +7,10 @@ for (const scheme of ["light", "dark"] as const) {
   test(`MCP catalog, ${scheme} theme (figure 12)`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/mcp");
-    await expect(page.getByRole("list", { name: "Все серверы" }).getByRole("listitem")).toHaveCount(
-      2,
-    );
+    await expect(
+      page.getByRole("list", { name: "Рекомендованные" }).getByRole("listitem"),
+    ).toHaveCount(4);
+    await expect(page.getByText("Остальные серверы — через поиск по названию.")).toBeVisible();
 
     await page.mouse.move(950, 600); // no hover in the figure
     await page.screenshot({ path: path.join(screens, `mcp-catalog-${scheme}.png`) });

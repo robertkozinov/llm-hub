@@ -2,7 +2,7 @@
 // Screens are compared with the figures on this data: change it together with them.
 import type { CatalogEntry, McpServer, McpTool } from "../../api/types";
 
-export const catalog: CatalogEntry[] = [
+const figureCatalog: CatalogEntry[] = [
   {
     registry_name: "io.github.modelcontextprotocol/server-filesystem",
     version: "1.2.0",
@@ -46,6 +46,22 @@ export const catalog: CatalogEntry[] = [
     is_recommended: false,
   },
 ];
+
+/** Past the screen's limit of 100 search results; the core holds ~27 thousand. */
+export const SAMPLE_ENTRIES = 300;
+
+const samples: CatalogEntry[] = Array.from({ length: SAMPLE_ENTRIES }, (_, i) => {
+  const n = String(i + 1).padStart(3, "0");
+  return {
+    registry_name: `io.example/sample-${n}`,
+    version: "0.1.0",
+    description: `Пример записи реестра ${n}`,
+    package_type: "npm",
+    is_recommended: false,
+  };
+});
+
+export const catalog: CatalogEntry[] = [...figureCatalog, ...samples];
 
 export const mcpServers: McpServer[] = [
   {

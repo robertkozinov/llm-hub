@@ -23,7 +23,21 @@ type View = "catalog" | "connected";
 
 const CATALOG_REFRESH_MS = 3000;
 /** The service fills an empty catalog in the background, minutes on its first start. */
-const EMPTY_CATALOG_POLL_MS = 10_000;
+const EMPTY_CATALOG_POLL_MS = 5_000;
+/** The core has no pages: a search answers with every match, the screen shows this many. */
+const SEARCH_LIMIT = 100;
+/** Still without pages in the core, a shorter search is most of the catalog. */
+const SEARCH_MIN_CHARS = 3;
+/** A search's answer can be megabytes: do not keep old ones for the default five minutes. */
+const SEARCH_GC_MS = 30_000;
+/** Nearly every registry name starts with one of these, a search for them is the whole catalog. */
+const COMMON_PREFIX = /^io\.(github\.)?/i;
+
+/** What to ask the core for the typed text; "" while it is too short to search. */
+function searchTerm(typed: string): string {
+  const term = typed.replace(COMMON_PREFIX, "");
+  return term.length >= SEARCH_MIN_CHARS ? term : "";
+}
 
 /** A server is still connecting while it is on but neither running nor failed. */
 function connecting(s: McpServer): boolean {
@@ -34,6 +48,8 @@ export default function McpScreen() {
   const [view, setView] = useState<View>("catalog");
   const [query, setQuery] = useState("");
   const debounced = useDebounced(query.trim(), 300);
+  // The whole catalog is ~27 thousand entries: without a search only the recommended are asked.
+  const search = searchTerm(debounced);
   const [sheet, setSheet] = useState<SheetMode | null>(null);
   // Only servers changed from this screen are polled for: after a restart of serve every server
   // is "stopped" until used, and that is not worth a request a second. A ref, not state: the
@@ -52,15 +68,15 @@ export default function McpScreen() {
     },
   });
   const catalog = useQuery({
-    queryKey: ["mcp", "catalog", debounced],
+    queryKey: ["mcp", "catalog", search],
     queryFn: () =>
       apiList<CatalogEntry>(
-        `/api/mcp/catalog${debounced ? `?${new URLSearchParams({ query: debounced })}` : ""}`,
+        `/api/mcp/catalog?${new URLSearchParams(search ? { query: search } : { recommended: "true" })}`,
       ),
     enabled: view === "catalog",
     placeholderData: keepPreviousData,
-    refetchInterval: (q) =>
-      !debounced && q.state.data?.length === 0 ? EMPTY_CATALOG_POLL_MS : false,
+    ...(search ? { gcTime: SEARCH_GC_MS } : {}),
+    refetchInterval: (q) => (!search && q.state.data?.length === 0 ? EMPTY_CATALOG_POLL_MS : false),
   });
 
   const putServer = useCallback(
@@ -172,7 +188,9 @@ export default function McpScreen() {
         {view === "catalog" ? (
           <Catalog
             entries={catalog.data}
-            searching={debounced !== ""}
+            searching={search !== ""}
+            tooShort={debounced !== "" && search === ""}
+            stale={catalog.isPlaceholderData}
             error={catalog.error ?? refresh.error}
             refreshing={refresh.isPending}
             onRefresh={() => refresh.mutate()}
@@ -197,8 +215,12 @@ export default function McpScreen() {
 
 type CatalogProps = {
   entries: CatalogEntry[] | undefined;
-  /** Entries of a search, not the whole catalog. */
+  /** Entries of a search, not the recommended ones. */
   searching: boolean;
+  /** Something is typed, not enough to search. */
+  tooShort: boolean;
+  /** The entries answer the previous search, the current one is on its way. */
+  stale: boolean;
   error: unknown;
   refreshing: boolean;
   onRefresh: () => void;
@@ -209,6 +231,8 @@ type CatalogProps = {
 function Catalog({
   entries,
   searching,
+  tooShort,
+  stale,
   error,
   refreshing,
   onRefresh,
@@ -220,7 +244,9 @@ function Catalog({
       Обновить каталог
     </button>
   );
-  if (!entries) return <ErrorLine error={error} />;
+  // An empty old answer says nothing about the search on its way: neither "nothing found" nor
+  // "loading" would be true.
+  if (!entries || (stale && entries.length === 0)) return <ErrorLine error={error} />;
   if (entries.length === 0) {
     return (
       <>
@@ -235,9 +261,20 @@ function Catalog({
     );
   }
 
-  const recommended = entries.filter((e) => e.is_recommended);
-  const rest = entries.filter((e) => !e.is_recommended);
-  const footer = <>Источник: MCP Registry. {refreshButton}</>;
+  const shown = searching ? entries.slice(0, SEARCH_LIMIT) : entries;
+  const recommended = shown.filter((e) => e.is_recommended);
+  const rest = searching ? shown.filter((e) => !e.is_recommended) : [];
+  const footer = (
+    <>
+      {searching
+        ? entries.length > SEARCH_LIMIT &&
+          `Показаны первые ${SEARCH_LIMIT} из ${entries.length}, уточните запрос. `
+        : tooShort
+          ? "Введите ещё символ. "
+          : "Остальные серверы — через поиск по названию. "}
+      Источник: MCP Registry. {refreshButton}
+    </>
+  );
   const row = (entry: CatalogEntry) => {
     const name = shortName(entry.registry_name);
     const connected = servers.some((s) => s.catalog_entry === entry.registry_name);
