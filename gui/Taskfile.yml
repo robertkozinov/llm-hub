@@ -1,0 +1,58 @@
+# `wails3 build` runs the "build" task here; `wails3 task package` makes LLM Hub.app.
+# The frontend talks to the Go side over HTTP only, so there are no generated bindings.
+version: "3"
+
+vars:
+  APP_NAME: llm-hub
+  BIN_DIR: bin
+
+tasks:
+  frontend:deps:
+    dir: frontend
+    sources: [package.json, package-lock.json]
+    generates: [node_modules/.package-lock.json]
+    cmds:
+      - npm ci
+
+  frontend:build:
+    dir: frontend
+    deps: [frontend:deps]
+    sources: ["src/**/*", index.html, vite.config.ts, tsconfig.json, package-lock.json]
+    generates: ["dist/index.html"]
+    cmds:
+      - npm run build
+
+  build:
+    summary: Builds the app binary with the frontend embedded
+    deps: [frontend:build]
+    cmds:
+      - go build -tags production -trimpath -buildvcs=false -ldflags="-w -s" -o "{{.BIN_DIR}}/{{.APP_NAME}}"
+    env:
+      CGO_ENABLED: "1"
+      CGO_CFLAGS: "-mmacosx-version-min=13.0"
+      CGO_LDFLAGS: "-mmacosx-version-min=13.0"
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+
+  package:
+    summary: Wraps the binary into "LLM Hub.app" (macOS, ad-hoc signed)
+    platforms: [darwin]
+    deps: [build]
+    vars:
+      APP: '{{.BIN_DIR}}/LLM Hub.app'
+    cmds:
+      - rm -rf "{{.APP}}"
+      - mkdir -p "{{.APP}}/Contents/MacOS" "{{.APP}}/Contents/Resources"
+      - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.APP}}/Contents/MacOS/"
+      - cp build/darwin/Info.plist "{{.APP}}/Contents/"
+      - codesign --force --deep --sign - "{{.APP}}"
+
+  run:
+    deps: [build]
+    cmds:
+      - '"./{{.BIN_DIR}}/{{.APP_NAME}}"'
+
+  web:
+    summary: The same interface in a browser on 127.0.0.1:4001
+    deps: [build]
+    cmds:
+      - '"./{{.BIN_DIR}}/{{.APP_NAME}}" --web'

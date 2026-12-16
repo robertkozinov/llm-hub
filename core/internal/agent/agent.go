@@ -35,9 +35,9 @@ type Runner struct {
 	Tools     ToolCaller
 	Approvals *Approvals
 	Logger    *slog.Logger
-	// CanCallTools tells whether the catalog says the model ("<provider>/<model>") can
-	// call tools; nil or false: the model gets no tools (decision 9).
-	CanCallTools func(model string) bool
+	// CanCallTools tells whether the model of the conversation gets tools (ADR 17);
+	// nil: no tools.
+	CanCallTools func(conv store.Conversation) bool
 
 	// Zero means the value from package defaults.
 	ToolCallLimit   int
@@ -140,9 +140,8 @@ func (t *turn) systemPrompt() ([]llm.Message, error) {
 	return []llm.Message{{Role: "system", Content: llm.Content{Text: &sk.Prompt}}}, nil
 }
 
-// loadTools offers tools only to a model the catalog says can call them (decision 9).
 func (t *turn) loadTools() error {
-	if t.CanCallTools == nil || !t.CanCallTools(t.conv.Model) {
+	if t.CanCallTools == nil || !t.CanCallTools(t.conv) {
 		return nil
 	}
 	tools, err := t.DB.AgentTools(t.store)

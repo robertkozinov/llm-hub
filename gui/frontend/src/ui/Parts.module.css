@@ -1,0 +1,31 @@
+.muted {
+  color: var(--text-muted);
+}
+
+.text {
+  color: var(--text);
+}
+
+.link {
+  color: var(--link);
+}
+
+.accent {
+  color: var(--accent);
+}
+
+.success {
+  color: var(--success);
+}
+
+.warning {
+  color: var(--warning);
+}
+
+.error {
+  color: var(--error);
+}
+
+.skill {
+  color: var(--skill);
+}

@@ -20,11 +20,20 @@ import (
 )
 
 // scriptedUpstream is a fake streaming provider: the n-th request gets the n-th reply,
-// the last reply repeats. It keeps the request bodies.
+// the last reply repeats. It keeps the request bodies. After failWith every request
+// gets that error instead.
 type scriptedUpstream struct {
-	mu      sync.Mutex
-	replies [][]string
-	bodies  []map[string]any
+	mu        sync.Mutex
+	replies   [][]string
+	bodies    []map[string]any
+	errStatus int
+	errBody   string
+}
+
+func (u *scriptedUpstream) failWith(status int, body string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.errStatus, u.errBody = status, body
 }
 
 func (u *scriptedUpstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +42,14 @@ func (u *scriptedUpstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	u.mu.Lock()
 	u.bodies = append(u.bodies, body)
 	reply := u.replies[min(len(u.bodies), len(u.replies))-1]
+	status, errBody := u.errStatus, u.errBody
 	u.mu.Unlock()
+	if status != 0 {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		io.WriteString(w, errBody)
+		return
+	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	for _, e := range reply {
 		io.WriteString(w, "data: "+e+"\n\n")
@@ -99,6 +115,13 @@ type agentEnv struct {
 // srv/echo with the given permission. Model fake/m1 can call tools by the test catalog.
 func newAgentEnv(t *testing.T, permission string, opt func(*Deps), replies ...[]string) *agentEnv {
 	t.Helper()
+	return newAgentEnvWith(t, permission, opt, false, replies...)
+}
+
+// newAgentEnvWith with ollama adds the built-in providers, ollama answering from the
+// same script.
+func newAgentEnvWith(t *testing.T, permission string, opt func(*Deps), ollama bool, replies ...[]string) *agentEnv {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "llmhub.db")
 	db, err := store.Open(context.Background(), path)
 	if err != nil {
@@ -115,6 +138,14 @@ func newAgentEnv(t *testing.T, permission string, opt func(*Deps), replies ...[]
 	upSrv := httptest.NewServer(env.up)
 	t.Cleanup(upSrv.Close)
 	saveProvider(t, db, store.Provider{Code: "fake", Name: "fake", Kind: provider.KindCloud, BaseURL: upSrv.URL, KeychainRef: "fake"})
+	if ollama {
+		if err := db.SyncBuiltin(context.Background(), provider.Builtin); err != nil {
+			t.Fatal(err)
+		}
+		p, _ := db.Provider(context.Background(), "ollama")
+		p.BaseURL = upSrv.URL + "/v1"
+		saveProvider(t, db, p)
+	}
 	keys := newTestSecrets()
 	keys.Set("fake", testAPIKey)
 	env.exec(t, `INSERT INTO mcp_server (id, name, transport, command_or_url) VALUES (1, 'srv', 'stdio', 'srv-cmd')`)
@@ -233,13 +264,13 @@ func waitUntil(t *testing.T, what string, fn func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-// A model the catalog does not know to call tools gets none; the skill goes first;
-// every message is saved and the request is in the log with the conversation.
-func TestAgent_TextWithoutTools(t *testing.T) {
+// The skill goes first; every message is saved and the request is in the log with
+// the conversation.
+func TestAgent_TextTurn(t *testing.T) {
 	env := newAgentEnv(t, "allow", nil, textReply("hel", "lo"))
 	var sk skillView
 	env.gw.callJSON(t, "POST", "/api/skills", `{"name":"terse","prompt":"Be terse."}`, http.StatusCreated, &sk)
-	conv := env.newConversation(t, fmt.Sprintf(`{"model":"fake/m2","skill_id":%d}`, sk.ID))
+	conv := env.newConversation(t, fmt.Sprintf(`{"model":"fake/m0","skill_id":%d}`, sk.ID))
 
 	events := env.post(t, context.Background(), conv, `{"content":"hi"}`, nil)
 	wantTypes(t, events, "message.start delta delta message.end done")
@@ -254,9 +285,6 @@ func TestAgent_TextWithoutTools(t *testing.T) {
 	if len(reqs) != 1 {
 		t.Fatalf("provider got %d requests", len(reqs))
 	}
-	if _, ok := reqs[0]["tools"]; ok {
-		t.Error("a model without tool_call in the catalog got tools")
-	}
 	msgs, _ := json.Marshal(reqs[0]["messages"])
 	jsonEqual(t, []byte(`[{"role":"system","content":"Be terse."},{"role":"user","content":"hi"}]`), msgs)
 
@@ -269,8 +297,92 @@ func TestAgent_TextWithoutTools(t *testing.T) {
 
 	waitUntil(t, "the request log entry", func() bool {
 		return env.queryString(t, `SELECT count(*) FROM request_log WHERE conversation_id = ? AND client = 'llmhub'
-			AND provider = 'fake' AND model = 'm2' AND prompt_tokens = 5`, conv) == "1"
+			AND provider = 'fake' AND model = 'm0' AND prompt_tokens = 5`, conv) == "1"
 	})
+}
+
+// Tools go to a model unless the gateway knows it cannot call them: from the model
+// list in the database (the catalog or Ollama's /api/show), else from the catalog.
+// A model nobody describes gets them, and the provider decides (ADR 17).
+func TestAgent_ToolsByModel(t *testing.T) {
+	yes, no := true, false
+	tests := []struct {
+		name      string
+		model     string
+		listed    *store.Model // in the provider's model list, as models sync saves it
+		wantTools bool
+	}{
+		{"catalog says it can", "fake/m1", nil, true},
+		{"catalog says it cannot", "fake/m0", nil, false},
+		{"nobody knows the model", "fake/m2", nil, true},
+		{"list says no, catalog says yes", "fake/m1", &store.Model{Name: "m1", Kind: "chat", ToolCall: &no}, false},
+		{"listed with null, catalog says no", "fake/m0", &store.Model{Name: "m0", Kind: "chat"}, false},
+		{"ollama says it can", "ollama/llama3.2", &store.Model{Name: "llama3.2", Kind: "chat", ToolCall: &yes}, true},
+		{"ollama says it cannot", "ollama/llama3.2", &store.Model{Name: "llama3.2", Kind: "chat", ToolCall: &no}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := newAgentEnvWith(t, "allow", nil, true, textReply("ok"))
+			if tt.listed != nil {
+				code, _, _ := strings.Cut(tt.model, "/")
+				if err := env.gw.db.SyncModels(context.Background(), code, []store.Model{*tt.listed}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			conv := env.newConversation(t, fmt.Sprintf(`{"model":%q}`, tt.model))
+
+			wantTypes(t, env.post(t, context.Background(), conv, `{"content":"hi"}`, nil), "message.start delta message.end done")
+			reqs := env.up.requests()
+			if len(reqs) != 1 {
+				t.Fatalf("provider got %d requests", len(reqs))
+			}
+			if _, got := reqs[0]["tools"]; got != tt.wantTools {
+				t.Errorf("tools sent = %v, want %v", got, tt.wantTools)
+			}
+		})
+	}
+}
+
+// A provider that refuses tools ends the turn with its own error; the gateway does not
+// ask again without them (ADR 17).
+func TestAgent_ProviderRejectsTools(t *testing.T) {
+	env := newAgentEnv(t, "allow", nil, textReply("never"))
+	env.up.failWith(http.StatusBadRequest, `{"error":{"message":"tools are not supported","type":"invalid_request_error","code":"tools_not_supported"}}`)
+	conv := env.newConversation(t, `{"model":"fake/m2"}`)
+
+	events := env.post(t, context.Background(), conv, `{"content":"hi"}`, nil)
+	wantTypes(t, events, "error:tools_not_supported done")
+	if e, _ := events[0]["error"].(map[string]any); !strings.Contains(fmt.Sprint(e["message"]), "tools are not supported") {
+		t.Errorf("error = %v, want the provider's message", e)
+	}
+	reqs := env.up.requests()
+	if len(reqs) != 1 {
+		t.Fatalf("provider got %d requests, want 1", len(reqs))
+	}
+	if _, ok := reqs[0]["tools"]; !ok {
+		t.Error("the request had no tools")
+	}
+}
+
+// The model is read on every turn: after a switch to a model that can call tools the
+// next turn offers them.
+func TestAgent_ToolsAfterModelChange(t *testing.T) {
+	env := newAgentEnv(t, "allow", nil, textReply("ok"))
+	conv := env.newConversation(t, `{"model":"fake/m0"}`)
+	env.post(t, context.Background(), conv, `{"content":"one"}`, nil)
+	var c conversationJSON
+	env.gw.callJSON(t, "PATCH", fmt.Sprintf("/api/conversations/%d", conv), `{"model":"fake/m1"}`, http.StatusOK, &c)
+	env.post(t, context.Background(), conv, `{"content":"two"}`, nil)
+
+	reqs := env.up.requests()
+	if len(reqs) != 2 {
+		t.Fatalf("provider got %d requests, want 2", len(reqs))
+	}
+	_, first := reqs[0]["tools"]
+	_, second := reqs[1]["tools"]
+	if first || !second {
+		t.Errorf("tools sent: first turn %v, second %v; want false, true", first, second)
+	}
 }
 
 func TestAgent_ToolAllow(t *testing.T) {

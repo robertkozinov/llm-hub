@@ -115,10 +115,18 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 	return s, nil
 }
 
-func (s *Server) canCallTools(model string) bool {
-	code, name, _ := strings.Cut(model, "/")
-	info, ok := s.catalog.Load().Lookup(code, name)
-	return ok && info.ToolCall != nil && *info.ToolCall
+// canCallTools withholds tools only from a model the gateway knows cannot call them:
+// the model list first (it has Ollama's /api/show), then the catalog for a model no
+// list has described yet. Unknown: the provider decides (ADR 17).
+func (s *Server) canCallTools(conv store.Conversation) bool {
+	if conv.ToolCall != nil {
+		return *conv.ToolCall
+	}
+	code, name, _ := strings.Cut(conv.Model, "/")
+	if info, ok := s.catalog.Load().Lookup(code, name); ok && info.ToolCall != nil {
+		return *info.ToolCall
+	}
+	return true
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

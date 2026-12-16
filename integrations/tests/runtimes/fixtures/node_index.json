@@ -1,0 +1,64 @@
+[
+  {
+    "version": "v27.0.0-alpha.0.3.0",
+    "date": "2026-12-09",
+    "files": [
+      "linux-arm64",
+      "linux-x64",
+      "linux-x64-musl",
+      "osx-arm64-tar",
+      "osx-x64-pkg",
+      "src"
+    ],
+    "npm": "12.2.3",
+    "v8": "15.6.75.60",
+    "uv": "1.52.1",
+    "zlib": "1.4",
+    "openssl": "4.1.1",
+    "modules": "153",
+    "lts": false,
+    "security": false
+  },
+  {
+    "version": "v26.15.0",
+    "date": "2026-12-07",
+    "files": [
+      "linux-arm64",
+      "linux-x64",
+      "linux-x64-musl",
+      "osx-arm64-tar",
+      "osx-x64-pkg",
+      "osx-x64-tar",
+      "src"
+    ],
+    "npm": "11.21.3",
+    "v8": "14.6.202.34",
+    "uv": "1.52.1",
+    "zlib": "1.4",
+    "openssl": "3.5.10",
+    "modules": "147",
+    "lts": "Lithium",
+    "security": true
+  },
+  {
+    "version": "v26.14.0",
+    "date": "2026-11-30",
+    "files": [
+      "linux-arm64",
+      "linux-x64",
+      "linux-x64-musl",
+      "osx-arm64-tar",
+      "osx-x64-pkg",
+      "osx-x64-tar",
+      "src"
+    ],
+    "npm": "11.21.3",
+    "v8": "14.6.202.34",
+    "uv": "1.52.1",
+    "zlib": "1.3.2.1-motley",
+    "openssl": "3.5.9",
+    "modules": "147",
+    "lts": "Lithium",
+    "security": false
+  }
+]

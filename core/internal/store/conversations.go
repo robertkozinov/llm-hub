@@ -30,6 +30,8 @@ type Conversation struct {
 	Source    string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// ToolCall is whether the model can call tools, as the model list says; nil: unknown.
+	ToolCall *bool
 }
 
 // StoredMessage is a message of a conversation. Message is the whole message in the
@@ -43,14 +45,14 @@ type StoredMessage struct {
 }
 
 const conversationColumns = `c.id, p.code || '/' || m.model_name, c.skill_id, coalesce(c.title, ''),
-	c.source, c.created_at, c.updated_at`
+	c.source, c.created_at, c.updated_at, m.tool_call`
 
 const conversationFrom = ` FROM conversation c JOIN model m ON m.id = c.model_id JOIN provider p ON p.id = m.provider_id`
 
 func scanConversation(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
 	var created, updated int64
-	err := row.Scan(&c.ID, &c.Model, &c.SkillID, &c.Title, &c.Source, &created, &updated)
+	err := row.Scan(&c.ID, &c.Model, &c.SkillID, &c.Title, &c.Source, &created, &updated, &c.ToolCall)
 	c.CreatedAt, c.UpdatedAt = time.UnixMilli(created), time.UnixMilli(updated)
 	return c, err
 }

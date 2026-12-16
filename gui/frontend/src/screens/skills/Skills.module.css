@@ -1,0 +1,183 @@
+/* Grid of figure 14 in points: list 208 wide, editor from 16.5 to its right. */
+.screen {
+  --list-w: 209px;
+  --list-gap: 16.5px;
+  --item-pad-x: 14px;
+  --item-gap: 16px;
+  --heading-lh: 20px;
+  --meta-gap: 2px;
+  --prompt-min-h: 150px;
+  --prompt-gap: 9px;
+  --prompt-pad: 10px 12px;
+  --caption-gap: 22px 0 7px;
+  --field-h: 40px;
+  --footer-gap: 10px;
+  --error-gap: 6px;
+
+  display: flex;
+  align-items: flex-start;
+  gap: var(--list-gap);
+  padding: var(--content-pad-top) var(--content-pad-x);
+}
+
+.list {
+  flex: none;
+  width: var(--list-w);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  overflow: hidden;
+  background: var(--bg-input);
+}
+
+.list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--item-gap);
+  width: 100%;
+  height: var(--row-h);
+  padding: 0 var(--item-pad-x);
+  border: none;
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.item:hover {
+  background: color-mix(in srgb, var(--bg-raised) 60%, transparent);
+}
+
+.item[aria-current="true"] {
+  background: var(--accent-soft);
+}
+
+.slash {
+  color: var(--accent);
+}
+
+.untitled {
+  color: var(--text-muted);
+}
+
+.editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  color: var(--text-strong);
+  font-size: var(--fs-heading);
+  font-weight: 600;
+  line-height: var(--heading-lh);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+  outline: none;
+}
+
+.name::placeholder {
+  color: var(--text-muted);
+}
+
+.meta {
+  margin-top: var(--meta-gap);
+  color: var(--text-muted);
+}
+
+.prompt,
+.description {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--bg-input);
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  outline: none;
+}
+
+.prompt:focus,
+.description:focus {
+  border-color: var(--accent);
+}
+
+.prompt {
+  min-height: var(--prompt-min-h);
+  margin-top: var(--prompt-gap);
+  padding: var(--prompt-pad);
+  line-height: var(--lh-mono);
+  resize: none;
+  field-sizing: content;
+}
+
+.caption {
+  margin: var(--caption-gap);
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.description {
+  height: var(--field-h);
+  padding: 0 var(--item-pad-x);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--item-gap);
+  margin-top: var(--footer-gap);
+  color: var(--text-muted);
+}
+
+.delete {
+  padding: 0;
+  border: none;
+}
+
+.delete:hover:not(:disabled) {
+  color: var(--error);
+}
+
+.error {
+  margin-top: var(--error-gap);
+  color: var(--error);
+  font-size: var(--fs-caption);
+}
+
+.footer .error {
+  margin-top: 0;
+}
+
+.screenError {
+  padding: var(--content-pad-top) var(--content-pad-x) 0;
+}
+
+.sheetError {
+  margin-top: var(--error-gap);
+}

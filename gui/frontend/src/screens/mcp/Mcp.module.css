@@ -1,0 +1,180 @@
+/* Two-line rows of figures 11–13 are 54 pt: lines 18 pt apart, a bit tighter than the body. */
+.content {
+  padding: var(--content-pad-top) var(--content-pad-x);
+  line-height: 1.35;
+}
+
+.note {
+  margin: 0 0 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+}
+
+/* Figure 12: «Подключён» is a bordered, filled button in muted text. */
+.stateButton,
+.stateButton:disabled {
+  background: var(--bg-raised);
+}
+
+.failed {
+  color: var(--error);
+}
+
+.off {
+  color: var(--text-muted);
+}
+
+.controls {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Figure 13: tool names in a row, in link colour. */
+.tools {
+  padding: 10px 13px;
+}
+
+/* Figures 12, 13: 16 pt from a list to the caption of the next one. */
+.group + .group {
+  margin-top: 16px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+
+.chip {
+  padding: 1px 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--link);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  line-height: var(--lh-mono);
+}
+
+.chip:hover {
+  text-decoration: underline;
+}
+
+.chip[aria-pressed="true"] {
+  padding: 1px 6px;
+  margin: 0 -6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.toolDetail {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.toolDescription {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The sheet's form. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  outline: none;
+  background: var(--bg-input);
+  color: var(--text-strong);
+}
+
+.input:focus {
+  border-color: var(--link);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.envRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr var(--control-h);
+  gap: 6px;
+}
+
+.hint {
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+}
+
+.fieldError {
+  color: var(--error);
+  font-size: var(--fs-caption);
+}
+
+.sheetError {
+  margin: 0;
+}
+
+/* Figures 12, 13: buttons hug their text. */
+.action {
+  padding: 0 8px;
+}
+
+/* Figures 11–13: the view switch is 182 pt wide. */
+.toolbarSegmented [role="radio"] {
+  padding: 0 8.5px;
+}
+
+.permission {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.permission:disabled {
+  opacity: 0.6;
+}
+
+.linkButton {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--link);
+  font-size: inherit;
+}
+
+.linkButton:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.linkButton:disabled {
+  opacity: 0.5;
+}

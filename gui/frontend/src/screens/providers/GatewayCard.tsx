@@ -1,0 +1,65 @@
+import { useEffect, useState } from "react";
+import { useGatewaySwitch, type AppInfo } from "../../api/app";
+import { Button } from "../../ui/Button";
+import { ErrorLine } from "../../ui/ErrorLine";
+import { Icon } from "../../ui/Icon";
+import { Toggle } from "../../ui/Toggle";
+import { copyText, gatewayAddress } from "./text";
+import styles from "./Providers.module.css";
+
+const COPIED_FOR_MS = 1500;
+
+/**
+ * The first row of figure 9: llmhub serve as the gateway for other programs. The switch starts
+ * and stops serve from the app; a browser tab only shows the status (the app's Go side refuses
+ * the switch there).
+ */
+export function GatewayCard({ info }: { info: AppInfo | undefined }) {
+  const gatewaySwitch = useGatewaySwitch();
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_FOR_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const port = info?.gateway.port ?? null;
+  const running = info?.gateway.running ?? false;
+  const pending = gatewaySwitch.isPending;
+  const on = pending ? (gatewaySwitch.variables ?? running) : running;
+
+  let status = "Остановлен";
+  if (pending) status = on ? "Запускается…" : "Останавливается…";
+  else if (running && port !== null)
+    status = `Работает на 127.0.0.1:${port}, OpenAI-совместимый API`;
+
+  const toggle = (next: boolean) => gatewaySwitch.mutate(next);
+
+  return (
+    <section className={styles.gateway} aria-label="Шлюз">
+      <div className={styles.gatewayRow}>
+        <span className={running && !pending ? styles.gatewayOn : styles.gatewayOff}>
+          <Icon name={running ? "check-circle" : pending ? "clock" : "warning"} size={24} />
+        </span>
+        <div className={styles.gatewayText}>
+          <h2 className={styles.gatewayTitle}>Шлюз</h2>
+          <p className={styles.gatewayStatus}>{status}</p>
+        </div>
+        <Button
+          disabled={!running || port === null}
+          onClick={() => {
+            if (port === null) return;
+            void copyText(gatewayAddress(port)).then(() => setCopied(true));
+          }}
+        >
+          {copied ? "Скопировано" : "Скопировать адрес"}
+        </Button>
+        {info?.mode === "desktop" && (
+          <Toggle label="Шлюз" checked={on} disabled={pending} onChange={toggle} />
+        )}
+      </div>
+      <ErrorLine error={!pending && gatewaySwitch.error} className={styles.gatewayError} />
+    </section>
+  );
+}

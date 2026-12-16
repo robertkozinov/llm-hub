@@ -1,0 +1,680 @@
+/* Figures 5–8 in points (the figures are 2x). The feed is one monospace column 22 pt from
+ * the sidebar and the window edge, lines 21 pt apart (--fs-mono × --lh-mono). */
+.chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  /* Shiki's css-variables theme, mapped to the palette (figure 6: keywords yellow, names blue). */
+  --shiki-foreground: var(--text);
+  --shiki-background: transparent;
+  --shiki-token-keyword: var(--warning);
+  --shiki-token-function: var(--link);
+  --shiki-token-constant: var(--accent);
+  --shiki-token-string: var(--success);
+  --shiki-token-string-expression: var(--success);
+  --shiki-token-comment: var(--text-muted);
+  --shiki-token-parameter: var(--text);
+  --shiki-token-punctuation: var(--text);
+  --shiki-token-link: var(--link);
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.feed {
+  --user-pad-x: 12px;
+  --user-pad-y: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 13.5px;
+  padding: var(--content-pad-top) var(--content-pad-x) 18px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  line-height: var(--lh-mono);
+  cursor: auto;
+}
+
+.marker,
+.prompt {
+  color: var(--accent);
+}
+
+/* Your own messages sit on a raised band, like the prompt lines of terminal agents, so they stand
+   apart from the answers at a glance; the negative margin keeps the text aligned with the feed. */
+.user {
+  margin: 0 calc(-1 * var(--user-pad-x));
+  padding: var(--user-pad-y) var(--user-pad-x);
+  border-radius: var(--radius-m);
+  background: var(--bg-raised);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.attachment {
+  color: var(--link);
+}
+
+.assistant {
+  margin: 4.5px 0;
+  overflow-wrap: anywhere;
+}
+
+.assistant > p:first-of-type::before {
+  content: "✦ ";
+  color: var(--accent);
+}
+
+.assistant p,
+.assistant ul,
+.assistant ol,
+.assistant table,
+.assistant blockquote {
+  margin: 0 0 calc(var(--fs-mono) * var(--lh-mono));
+}
+
+.assistant > :last-child {
+  margin-bottom: 0;
+}
+
+.assistant ul,
+.assistant ol {
+  padding-left: 2ch;
+}
+
+.assistant h1,
+.assistant h2,
+.assistant h3,
+.assistant h4 {
+  margin: 0 0 calc(var(--fs-mono) * var(--lh-mono) / 2);
+  color: var(--text-strong);
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.assistant strong {
+  color: var(--warning);
+  font-weight: inherit;
+}
+
+.assistant code {
+  color: var(--link);
+  font-family: inherit;
+}
+
+.assistant a {
+  color: var(--link);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.assistant table {
+  border-collapse: collapse;
+}
+
+.assistant th,
+.assistant td {
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+}
+
+.assistant blockquote {
+  padding-left: 1.5ch;
+  border-left: 2px solid var(--border);
+  color: var(--text-muted);
+}
+
+.code {
+  margin: -3.5px 0 calc(var(--fs-mono) * var(--lh-mono) - 3.5px);
+  padding: 9px 13px 10px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--bg-code);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  line-height: 20px;
+}
+
+.assistant .code code {
+  color: var(--text);
+}
+
+.code:last-child {
+  margin-bottom: 0;
+}
+
+.codeLine {
+  display: inline;
+}
+
+.reasoning {
+  margin-bottom: 6px;
+  color: var(--text-muted);
+}
+
+.reasoning summary {
+  cursor: pointer;
+}
+
+.reasoning p {
+  margin: 4px 0 0 2ch;
+  white-space: pre-wrap;
+}
+
+/* Tool calls: a 34 pt bordered row (figure 6). */
+.toolCall {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+}
+
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: 1ch;
+  width: 100%;
+  height: 32px;
+  padding: 0 15px 0 16px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toolText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.toolDetails {
+  padding: 0 16px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.toolDetails pre,
+.json {
+  max-height: 240px;
+  margin: 10px 0 0;
+  overflow: auto;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.server {
+  color: var(--link);
+}
+
+.strong {
+  color: var(--text-strong);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.ok,
+.added {
+  color: var(--success);
+}
+
+.failed,
+.removed {
+  color: var(--error);
+}
+
+.added,
+.removed,
+.json {
+  white-space: pre-wrap;
+}
+
+.error {
+  color: var(--error);
+}
+
+/* A turn's error: the dictionary text, the provider's words, a way out — one line each. */
+.turnError p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The approval card of figure 8: yellow frame, header and buttons split by hairlines. */
+.approval {
+  border: 1.5px solid var(--warning);
+  border-radius: var(--radius-l);
+  background: var(--bg);
+}
+
+.approvalHeader {
+  display: flex;
+  align-items: center;
+  gap: 8.5px;
+  height: 38.5px;
+  padding: 0 15px;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  background: var(--bg-chrome);
+}
+
+.approvalHeader h2 {
+  flex: 1;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+}
+
+.approvalIcon {
+  flex: none;
+  color: var(--warning);
+}
+
+.approvalMeta {
+  color: var(--text-muted);
+}
+
+.approvalBody {
+  padding: 10px 15px 11px;
+}
+
+.approvalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  padding: 11px 14px 11px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-ui);
+}
+
+/* Figure 5. */
+.newChat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  padding-top: 98.5px;
+  overflow: hidden;
+}
+
+.logo {
+  width: 373.5px;
+  height: 57px;
+}
+
+.logoFrom {
+  stop-color: var(--logo-from);
+}
+
+.logoTo {
+  stop-color: var(--logo-to);
+}
+
+.summary {
+  margin-top: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+}
+
+.hints {
+  display: grid;
+  grid-template-columns: repeat(3, 200px);
+  gap: 10px;
+  margin-top: 40px;
+}
+
+.hint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 50px;
+  padding: 0 12.5px;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hint:hover {
+  background: var(--bg-raised);
+}
+
+.hintLead {
+  color: var(--accent);
+}
+
+.hintNote {
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+/* The input: a 45 pt box with a link-coloured frame, › on the left, the round button right. */
+.composer {
+  position: relative;
+  flex: none;
+  margin: 0 var(--content-pad-x) 8.5px;
+  border: 1px solid var(--link);
+  border-radius: var(--radius-l);
+  background: var(--bg);
+}
+
+.chat[data-new] .composer {
+  margin-bottom: 26.5px;
+}
+
+.composer[data-running] {
+  border-color: var(--border);
+}
+
+.inputRow {
+  display: flex;
+  align-items: center;
+  gap: 1ch;
+  min-height: 43px;
+  padding: 0 11.5px 0 16px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
+  padding: 11px 0;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  line-height: 21px;
+  field-sizing: content;
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.input:disabled {
+  background: transparent;
+}
+
+.send,
+.stop {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.send {
+  border: none;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.send:disabled {
+  cursor: default;
+}
+
+.stop {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-strong);
+}
+
+.stop svg {
+  width: 17px;
+  height: 17px;
+}
+
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px 0;
+}
+
+.file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  color: var(--link);
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+}
+
+.file button {
+  display: flex;
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+/* Pop-up lists: skills over the input, models under the title bar button. */
+.menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  min-width: 260px;
+  max-height: 260px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-input);
+  box-shadow: var(--shadow-sheet);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+}
+
+.menuItem {
+  padding: 4px 8px;
+  border-radius: var(--radius-s);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menuItem:hover,
+.menuItem[aria-selected="true"] {
+  background: var(--bg-raised);
+}
+
+/* A skill in the skill list of the input. */
+.skill {
+  color: var(--skill);
+}
+
+.shortcut {
+  margin-left: auto;
+}
+
+.picker {
+  position: relative;
+}
+
+.modelButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-h);
+  padding: 0 7px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-raised);
+  color: var(--text-strong);
+  font-size: var(--fs-ui);
+  --wails-draggable: no-drag;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Hundreds of models: the list takes up to 60% of the window and scrolls under its search. */
+.modelMenu {
+  top: calc(100% + 6px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 300px;
+  max-height: 60vh;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+}
+
+/* Doubled class: outweighs the title bar width of SearchField's own module. */
+.modelSearch.modelSearch {
+  flex: none;
+  width: auto;
+  margin: 2px;
+}
+
+/* Positioned: the rows' offsetTop counts from the list, which scrolls by hand. */
+.modelList {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.modelGroupList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.modelGroup {
+  margin: 0;
+  padding: 6px 8px 2px;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+/* One highlight: the row under the mouse or the arrows; the chat's model has only its mark. */
+.modelOption {
+  display: flex;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+  border-radius: var(--radius-s);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.modelOption[data-active] {
+  background: var(--bg-raised);
+}
+
+.check {
+  flex: none;
+  width: 12px;
+  color: var(--accent);
+  text-align: center;
+}
+
+.info {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  font-family: var(--font-ui);
+  white-space: nowrap;
+}
+
+.info dt {
+  color: var(--text-muted);
+}
+
+.info dd {
+  margin: 0;
+  color: var(--text-strong);
+}
+
+/* Figure 6 sets the status line in the small size; the shell's line is caption-sized. */
+.status {
+  font-size: var(--fs-small);
+}
+
+.infoButton {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  margin-left: 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-strong);
+  cursor: pointer;
+  --wails-draggable: no-drag;
+}
+
+.attachError {
+  padding: 8px 16px 0;
+  color: var(--error);
+  font-size: var(--fs-caption);
+}
+
+.menuItem:focus-visible {
+  outline: none;
+  background: var(--bg-raised);
+}
+
+/* The running turn's line under the feed: a braille spinner in the feed's monospace. */
+.activity {
+  display: flex;
+  gap: 1ch;
+  color: var(--text-muted);
+}
+
+.spinner {
+  width: 1ch;
+  color: var(--accent);
+}
+
+.elapsed {
+  margin-left: auto;
+}

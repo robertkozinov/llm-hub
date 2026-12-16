@@ -1,0 +1,45 @@
+/* Two-line rows of figures 11–13 are 54 pt: lines 18 pt apart, a bit tighter than the body. */
+.content {
+  padding: var(--content-pad-top) var(--content-pad-x);
+  line-height: 1.35;
+}
+
+.caption {
+  margin: 0 0 10px 2px;
+  color: var(--text-muted);
+}
+
+.empty,
+.footer {
+  margin: 10px 0 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+}
+
+.error {
+  color: var(--error);
+}
+
+/* Figure 11: the sign is yellow, the words are plain text. */
+.warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+}
+
+.warning > svg {
+  color: var(--warning);
+}
+
+/* Figure 11: buttons hug their text. */
+.action {
+  padding: 0 8px;
+}
+
+/* Figure 11: the view switch is 182 pt wide. */
+.toolbarSegmented [role="radio"] {
+  padding: 0 8.5px;
+}

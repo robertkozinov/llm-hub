@@ -1,0 +1,25 @@
+.gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 40px;
+  text-align: center;
+}
+
+.gate h1 {
+  color: var(--text-strong);
+  font-size: var(--fs-heading);
+  font-weight: 600;
+}
+
+.gate p {
+  max-width: 420px;
+  color: var(--text-muted);
+}
+
+.gate code {
+  font-family: var(--font-mono);
+}

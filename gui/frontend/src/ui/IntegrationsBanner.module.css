@@ -1,0 +1,15 @@
+.banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  padding: 0 var(--content-pad-x);
+  color: var(--text);
+  text-align: center;
+}
+
+.icon {
+  color: var(--warning);
+}

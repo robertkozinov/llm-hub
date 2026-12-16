@@ -1,0 +1,272 @@
+{
+  "servers": [
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ac.compare/air-conditioners",
+        "description": "US space heaters, air purifiers, humidifiers, dehumidifiers and ACs in stock, with dated prices.",
+        "title": "compare.ac: US space heaters, air purifiers, humidifiers, dehumidifiers and air conditioners",
+        "version": "1.1.0",
+        "websiteUrl": "https://compare.ac/ai-assistants",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://compare.ac/api/mcp"
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-11-30T02:53:33.592743Z",
+          "publishedAt": "2026-11-30T02:53:33.592743Z",
+          "updatedAt": "2026-11-30T02:53:33.592743Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ae.easyvoice/tts",
+        "description": "Hosted text-to-speech MCP server: 66 voices in 9 languages, long-form narration, podcasts.",
+        "title": "EasyVoice text to speech",
+        "version": "1.0.0",
+        "websiteUrl": "https://easyvoice.ae/tts-mcp-server",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://easyvoice.ae/api/mcp",
+            "headers": [
+              {
+                "description": "Bearer <your EasyVoice API key> (free key at https://easyvoice.ae/account/keys)",
+                "isRequired": true,
+                "isSecret": true,
+                "name": "Authorization"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-10-11T18:47:52.634428Z",
+          "publishedAt": "2026-10-11T18:47:52.634428Z",
+          "updatedAt": "2026-10-11T18:47:52.634428Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "agency.shipmate/shipready-mcp",
+        "description": "Local scan of Next.js, Supabase and Stripe repos for missing RLS, leaked secrets, unsigned webhooks",
+        "repository": {
+          "url": "https://github.com/Shipmate-agency/shipready-mcp",
+          "source": "github"
+        },
+        "version": "0.1.0",
+        "packages": [
+          {
+            "registryType": "pypi",
+            "identifier": "shipready-mcp",
+            "version": "0.1.0",
+            "transport": {
+              "type": "stdio"
+            }
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-11-25T01:18:51.023419Z",
+          "publishedAt": "2026-11-25T01:18:51.023419Z",
+          "updatedAt": "2026-11-25T01:18:51.023419Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ai.2kw/mcp-server",
+        "description": "EU-hosted AI platform: OpenAI-compatible LLM gateway, document extraction, transcription, agents.",
+        "title": "2kw.ai",
+        "version": "8.5.3",
+        "websiteUrl": "https://2kw.ai",
+        "packages": [
+          {
+            "registryType": "npm",
+            "registryBaseUrl": "https://registry.npmjs.org",
+            "identifier": "@2kw/ai-mcp-server",
+            "version": "8.5.3",
+            "transport": {
+              "type": "stdio"
+            },
+            "environmentVariables": [
+              {
+                "description": "API key for the 2kw.ai platform",
+                "isRequired": true,
+                "isSecret": true,
+                "name": "AI_2KW_API_KEY"
+              },
+              {
+                "description": "Override the API base URL for self-hosted deployments",
+                "name": "AI_2KW_BASE_URL"
+              },
+              {
+                "description": "true opts agent runs into agent memory (X-Backbone-Memory: enabled)",
+                "name": "AI_2KW_MEMORY"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-12-02T10:07:52.806129Z",
+          "publishedAt": "2026-12-02T10:07:52.806129Z",
+          "updatedAt": "2026-12-02T10:07:52.806129Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ai.achromat/mcp-server",
+        "description": "Recall and calibrate policy-compliant tool-call arguments before execution. Does not run the tool.",
+        "title": "Achromat Machine Operational Memory",
+        "repository": {
+          "url": "https://github.com/achromat-ai/achromat-mcp-server",
+          "source": "github"
+        },
+        "version": "0.1.7",
+        "websiteUrl": "https://achromat.ai",
+        "packages": [
+          {
+            "registryType": "npm",
+            "registryBaseUrl": "https://registry.npmjs.org",
+            "identifier": "@achromat-ai/mcp-server",
+            "version": "0.1.6",
+            "transport": {
+              "type": "stdio"
+            },
+            "environmentVariables": [
+              {
+                "description": "Path of the agent's Ed25519 private key (unencrypted PKCS#8 PEM). Created on first use if the file does not exist.",
+                "format": "filepath",
+                "default": "~/.achromat/achromat_agent_key.pem",
+                "name": "ACHROMAT_AGENT_KEY_FILE"
+              },
+              {
+                "description": "Service origin. Must be https (plain http is accepted only for localhost).",
+                "default": "https://achromat.ai",
+                "name": "ACHROMAT_BASE_URL"
+              },
+              {
+                "description": "Optional attribution tag (1 to 32 characters from a-z, 0-9, _ and -) sent as ?ref= on registration calls and on recall requests made without an identity. An invalid tag is ignored.",
+                "name": "ACHROMAT_REF"
+              }
+            ]
+          }
+        ],
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://achromat.ai/mcp"
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-11-21T11:02:29.109259Z",
+          "publishedAt": "2026-11-21T11:02:29.109259Z",
+          "updatedAt": "2026-11-21T11:02:29.109259Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
+        "name": "ai.agentrapay/agentra",
+        "description": "Identity oracle and trust layer for autonomous AI agents. Bidirectional KYA and trust scoring.",
+        "repository": {},
+        "version": "1.0.0",
+        "remotes": [
+          {
+            "type": "sse",
+            "url": "https://api.agentrapay.ai/mcp"
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-03-22T18:16:07.628131Z",
+          "publishedAt": "2026-03-22T18:16:07.628131Z",
+          "updatedAt": "2026-03-22T18:16:07.628131Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ai.aimentiontracker/mcp",
+        "description": "How often ChatGPT, Claude, Gemini and Perplexity name and cite your brand, with the evidence.",
+        "title": "AIMentionTracker",
+        "repository": {
+          "url": "https://github.com/aimentiontracker/mcp",
+          "source": "github"
+        },
+        "version": "0.1.3",
+        "websiteUrl": "https://aimentiontracker.ai",
+        "packages": [
+          {
+            "registryType": "npm",
+            "identifier": "@aimentiontracker/mcp",
+            "version": "0.1.3",
+            "transport": {
+              "type": "stdio"
+            },
+            "environmentVariables": [
+              {
+                "description": "An API key from https://app.aimentiontracker.ai/api-keys. Read-only: it cannot change billing, the team, or what is tracked.",
+                "isRequired": true,
+                "isSecret": true,
+                "name": "AMT_API_KEY"
+              }
+            ]
+          }
+        ],
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://mcp.aimentiontracker.ai/mcp"
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "deprecated",
+          "statusChangedAt": "2026-10-18T21:05:09.646344Z",
+          "statusMessage": "Withdrawn while the product is rebuilt and renamed. A replacement will be published as ai.rankhound/mcp; do not rely on this record.",
+          "publishedAt": "2026-10-09T20:21:30.490869Z",
+          "updatedAt": "2026-10-18T21:05:09.646344Z",
+          "isLatest": true
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "nextCursor": "ai.ambix/ambix:0.1.0",
+    "count": 7
+  }
+}

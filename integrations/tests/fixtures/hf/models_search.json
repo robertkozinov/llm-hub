@@ -1,0 +1,177 @@
+[
+  {
+    "_id": "6723d9b5409a4f96cecc53ed",
+    "id": "bartowski/SmolLM2-135M-Instruct-GGUF",
+    "downloads": 188456,
+    "siblings": [
+      {
+        "rfilename": ".gitattributes"
+      },
+      {
+        "rfilename": "README.md"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-IQ3_M.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-IQ3_XS.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-IQ4_XS.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q2_K.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q2_K_L.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q3_K_L.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q3_K_M.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q3_K_S.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q3_K_XL.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q4_0.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q4_0_4_4.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q4_0_4_8.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q4_0_8_8.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q4_K_L.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q4_K_M.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q4_K_S.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q5_K_L.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q5_K_M.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q5_K_S.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q6_K.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q6_K_L.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-Q8_0.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct-f16.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M-Instruct.imatrix"
+      }
+    ]
+  },
+  {
+    "_id": "6a15f2ae0fcef43bd0c42df9",
+    "id": "dcostenco/smollm2-360m-aac-watch",
+    "downloads": 65744,
+    "siblings": [
+      {
+        "rfilename": ".gitattributes"
+      },
+      {
+        "rfilename": "README.md"
+      },
+      {
+        "rfilename": "eval/aac_eval_300_results.json"
+      },
+      {
+        "rfilename": "smollm2-360m-aac-q3ks.gguf"
+      }
+    ]
+  },
+  {
+    "_id": "6723e9fa554de9192a3a8094",
+    "id": "HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF",
+    "downloads": 17389,
+    "siblings": [
+      {
+        "rfilename": ".gitattributes"
+      },
+      {
+        "rfilename": "README.md"
+      },
+      {
+        "rfilename": "smollm2-1.7b-instruct-q4_k_m.gguf"
+      }
+    ]
+  },
+  {
+    "_id": "6724c7733a6caef9c8a33f64",
+    "id": "QuantFactory/SmolLM2-135M-GGUF",
+    "downloads": 16304,
+    "siblings": [
+      {
+        "rfilename": ".gitattributes"
+      },
+      {
+        "rfilename": "README.md"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q2_K.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q3_K_L.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q3_K_M.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q3_K_S.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q4_0.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q4_1.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q4_K_M.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q4_K_S.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q5_0.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q5_1.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q5_K_M.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q5_K_S.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q6_K.gguf"
+      },
+      {
+        "rfilename": "SmolLM2-135M.Q8_0.gguf"
+      }
+    ]
+  }
+]

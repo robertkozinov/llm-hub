@@ -1,0 +1,51 @@
+[project]
+name = "llmhub-integrations"
+version = "0.1.0"
+description = "LLM Hub integrations service: MCP servers, MCP registry, Hugging Face and Ollama"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.168",
+    "uvicorn>=0.38",
+    "httpx>=0.28",
+    "pydantic>=2.12",
+    "mcp>=2.3,<3",
+]
+
+[project.scripts]
+llmhub-integrations = "llmhub_integrations.main:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9",
+    "pytest-asyncio>=1.2",
+    "ruff>=0.14",
+    "mypy>=1.18",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llmhub_integrations"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF", "PT", "N"]
+
+[tool.mypy]
+strict = true
+python_version = "3.13"
+files = ["src", "tests"]
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "--strict-markers"

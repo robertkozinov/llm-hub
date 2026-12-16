@@ -1,0 +1,8 @@
+.error {
+  color: var(--error);
+  font-size: var(--fs-caption);
+}
+
+.aboveList {
+  margin: 0 0 10px 4px;
+}

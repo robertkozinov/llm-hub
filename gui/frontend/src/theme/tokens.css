@@ -1,0 +1,72 @@
+/*
+ * Theme tokens. Palette — table 5 of the interim report (Qwen Dark / Qwen Light of Qwen Code);
+ * chrome, border and muted shades and all sizes are measured on figures 5–16 (1920×1212 px at 2x,
+ * so 1 px here is 2 px there).
+ *
+ * Each colour is light-dark(light, dark): the theme follows macOS through color-scheme, and
+ * <html data-theme="light|dark"> pins it (theme.ts).
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Table 5 */
+  --bg: light-dark(#f8f9fa, #0b0e14);
+  --text: light-dark(#5c6166, #bfbdb6);
+  --accent: light-dark(#a37acc, #d2a6ff);
+  --link: light-dark(#399ee6, #39bae6);
+  --success: light-dark(#86b300, #aad94c);
+  --warning: light-dark(#f2ae49, #ffd700);
+  --error: light-dark(#f07171, #f26d78);
+  --logo-from: light-dark(#399ee6, #ffd700);
+  --logo-to: light-dark(#86b300, #da7959);
+
+  /* Measured on the figures */
+  --bg-chrome: light-dark(#eef0f2, #0f131a); /* title bar and sidebar */
+  --bg-raised: light-dark(#f1f2f4, #1a1f29); /* buttons, the selected recent chat */
+  --bg-input: light-dark(#ffffff, #0b0e14);
+  --border: light-dark(#cccfd3, #3d4149);
+  --text-strong: light-dark(#2b2f33, #e6e1cf);
+  --text-muted: light-dark(#8e9196, #646a71);
+  --accent-soft: light-dark(#ece3f5, #2a2440); /* the selected menu item */
+  --on-accent: light-dark(#ffffff, #0b0e14);
+  --skill: light-dark(#4cbf99, #95e6cb); /* the skill in the chat status line, fig06/fig07 */
+  --bg-code: light-dark(#ffffff, #0f131a); /* code blocks in the chat, fig06/fig07 */
+  --scrim: light-dark(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.5));
+  --shadow-sheet: 0 10px 30px rgb(0 0 0 / 0.25);
+
+  /* Fonts */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --fs-ui: 13px; /* menu, title, buttons */
+  --fs-small: 11px; /* section labels, shortcut hints */
+  --fs-caption: 12px; /* captions under lists, status line */
+  --fs-mono: 12.5px; /* chat feed and code */
+  --lh-mono: 1.68;
+  --fs-stat: 22px; /* figures in the cards of the log (fig15) */
+  --fs-heading: 15px; /* the name of the open skill (fig14), sheet titles (fig10) */
+  --fs-card-title: 14px; /* «Шлюз» on the gateway card (fig09) */
+
+  /* Window grid */
+  --titlebar-h: 44px;
+  --titlebar-inset: 84px; /* the traffic lights drawn by macOS */
+  --sidebar-w: 200px;
+  --sidebar-pad: 11px;
+  --nav-row-h: 28px;
+  --recent-row-h: 25px;
+  --content-pad-x: 22px;
+  --content-pad-top: 18px;
+  --radius-s: 4px;
+  --radius-m: 6px;
+  --radius-l: 10px;
+  --row-h: 36px; /* rows of grouped lists */
+  --control-h: 25px; /* buttons, segmented, search in the title bar */
+  --icon: 14px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}

@@ -1,0 +1,38 @@
+.button {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  --wails-draggable: no-drag;
+}
+
+.ring {
+  display: block;
+}
+
+.track {
+  fill: none;
+  stroke: var(--border);
+}
+
+.value {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.3s;
+}
+
+.stop {
+  fill: var(--accent);
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

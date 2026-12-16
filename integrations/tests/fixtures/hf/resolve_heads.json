@@ -1,0 +1,38 @@
+{
+  "/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf": {
+    "status": 302,
+    "headers": {
+      "content-type": "text/plain; charset=utf-8",
+      "x-repo-commit": "09816acd5d99df7be770d85ea30822623dab342c",
+      "x-linked-size": "105454432",
+      "x-linked-etag": "\"2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d\""
+    }
+  },
+  "/dcostenco/smollm2-360m-aac-watch/resolve/main/smollm2-360m-aac-q3ks.gguf": {
+    "status": 302,
+    "headers": {
+      "content-type": "text/plain; charset=utf-8",
+      "x-repo-commit": "172eb7959ce0dabfc96b406b756c23635be5c580",
+      "x-linked-size": "218674240",
+      "x-linked-etag": "\"fd73c91ca8126ad2157f352fae20f7a87114867cf3bf0217ec3363b341e7a9fa\""
+    }
+  },
+  "/HuggingFaceTB/SmolLM2-1.7B-Instruct-GGUF/resolve/main/smollm2-1.7b-instruct-q4_k_m.gguf": {
+    "status": 302,
+    "headers": {
+      "content-type": "text/plain; charset=utf-8",
+      "x-repo-commit": "2d4a76a30b4af41ecd395c35725ac11688d4cfe4",
+      "x-linked-size": "1055609536",
+      "x-linked-etag": "\"decd2598bc2c8ed08c19adc3c8fdd461ee19ed5708679d1c54ef54a5a30d4f33\""
+    }
+  },
+  "/QuantFactory/SmolLM2-135M-GGUF/resolve/main/SmolLM2-135M.Q4_K_M.gguf": {
+    "status": 302,
+    "headers": {
+      "content-type": "text/plain; charset=utf-8",
+      "x-repo-commit": "d948db3614be18259a175aafd7689a70f1cb4e2f",
+      "x-linked-size": "105453536",
+      "x-linked-etag": "\"b38d0237afc63fa77f35b9f82f394ac2116e77609514461d6bc51deec02a9c91\""
+    }
+  }
+}
