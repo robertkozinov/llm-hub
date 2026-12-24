@@ -135,6 +135,12 @@ func (s *stream) chunk() *llm.ChatResponse {
 		Model: cmp.Or(s.last.ModelVersion, s.model)}
 }
 
+// PartialUsage: Gemini repeats the running total in its events.
+func (s *stream) PartialUsage() (u *llm.Usage, final bool) {
+	u = usage(s.last)
+	return u, u != nil && s.finished
+}
+
 func (s *stream) Close() error {
 	s.idle.Stop()
 	s.cancel(nil)

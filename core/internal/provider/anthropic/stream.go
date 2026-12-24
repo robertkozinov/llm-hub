@@ -54,6 +54,7 @@ type stream struct {
 	model   string
 	created int64
 	usage   usage
+	counted bool               // message_delta seen: usage has the final output tokens
 	blocks  map[int]blockState // by Anthropic's content block index
 	tools   int                // tool_use blocks so far: the OpenAI tool call index
 	thought int                // thinking blocks so far: the reasoning_details index
@@ -196,6 +197,7 @@ func (s *stream) handle(e event) (*llm.ChatResponse, error) {
 		json.Unmarshal(e.Delta, &d)
 		if u := e.Usage; u != nil {
 			s.usage.OutputTokens = u.OutputTokens
+			s.counted = true
 			// Recent API versions repeat the input counts here, final after server tools.
 			if u.InputTokens > 0 {
 				s.usage.InputTokens = u.InputTokens
@@ -293,6 +295,19 @@ func (s *stream) chunk(delta *llm.Message, finish *string) *llm.ChatResponse {
 		ch.Choices = []llm.Choice{{Index: 0, Delta: delta, FinishReason: finish}}
 	}
 	return ch
+}
+
+// PartialUsage: the prompt is counted in message_start. The output tokens there are only
+// a placeholder; the real ones come in message_delta, after the answer.
+func (s *stream) PartialUsage() (u *llm.Usage, final bool) {
+	if s.id == "" {
+		return nil, false
+	}
+	known := s.usage
+	if !s.counted {
+		known.OutputTokens = 0
+	}
+	return known.openAI(), s.counted
 }
 
 func (s *stream) Close() error {

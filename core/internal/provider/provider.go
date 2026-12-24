@@ -32,6 +32,15 @@ type Stream interface {
 	Close() error
 }
 
+// PartialUsager is a Stream whose provider reports usage before the end of the stream.
+// It is asked only about an interrupted stream (ADR 18).
+type PartialUsager interface {
+	// PartialUsage returns what the provider has reported so far, or nil. A zero
+	// CompletionTokens means the answer is not counted yet; final means that the counts
+	// cover the whole answer.
+	PartialUsage() (u *llm.Usage, final bool)
+}
+
 type Adapter interface {
 	Chat(ctx context.Context, c Conn, req *llm.ChatRequest) (*llm.ChatResponse, error)
 	ChatStream(ctx context.Context, c Conn, req *llm.ChatRequest) (Stream, error)

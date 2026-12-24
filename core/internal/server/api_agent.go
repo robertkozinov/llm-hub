@@ -13,6 +13,7 @@ import (
 	"github.com/robertkozinov/llm-hub/core/internal/agent"
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
+	"github.com/robertkozinov/llm-hub/core/internal/provider/metered"
 	"github.com/robertkozinov/llm-hub/core/internal/sse"
 	"github.com/robertkozinov/llm-hub/core/internal/store"
 )
@@ -124,7 +125,7 @@ func (m agentModel) ChatStream(ctx context.Context, conversationID int64, req *l
 		}
 		return nil, ls.failed(provider.MapError(err))
 	}
-	ls.stream = stream
+	ls.stream = metered.New(stream, req)
 	return ls, nil
 }
 
@@ -132,7 +133,7 @@ func (m agentModel) ChatStream(ctx context.Context, conversationID int64, req *l
 type loggedStream struct {
 	s      *Server
 	ctx    context.Context
-	stream provider.Stream
+	stream *metered.Stream
 	start  time.Time
 	entry  store.LogEntry
 	closed bool
@@ -168,11 +169,6 @@ func (ls *loggedStream) Recv() (*llm.ChatResponse, error) {
 		ms := max(time.Since(ls.start), time.Millisecond).Milliseconds()
 		ls.entry.FirstTokenMS = &ms
 	}
-	if u := chunk.Usage; u != nil {
-		prompt, completion := int64(u.PromptTokens), int64(u.CompletionTokens)
-		ls.entry.PromptTokens, ls.entry.CompletionTokens = &prompt, &completion
-		ls.entry.CachedTokens = cachedTokens(u)
-	}
 	return chunk, nil
 }
 
@@ -182,6 +178,8 @@ func (ls *loggedStream) Close() error {
 	}
 	ls.closed = true
 	err := ls.stream.Close()
+	usage, estimated := ls.stream.Usage()
+	setUsage(&ls.entry, usage, estimated)
 	if ls.entry.ErrorCode == "" && ls.ctx.Err() != nil {
 		ls.entry.ErrorCode = stopCode(ls.ctx)
 	}

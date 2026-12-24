@@ -230,6 +230,7 @@ type requestInfo struct {
 	stream     bool
 	errCode    string
 	usage      *llm.Usage
+	estimated  bool          // usage is our estimate: the stream was interrupted (ADR 18)
 	firstToken time.Duration // streams: time to the first chunk from the provider
 }
 
