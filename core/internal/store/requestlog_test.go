@@ -170,3 +170,36 @@ func TestLogSummary(t *testing.T) {
 		t.Error("unknown group accepted")
 	}
 }
+
+func TestLogSummary_EstimatedCost(t *testing.T) {
+	db, _ := openTest(t)
+	ctx := context.Background()
+	addTestProviders(t, db)
+	mustExec(t, db, `INSERT INTO model (provider_id, model_name, input_price, output_price) VALUES (1, 'a', 1, 1)`)
+	e := LogEntry{CreatedAt: time.Now(), Provider: "openai", Model: "a", Client: "x", Status: 200,
+		PromptTokens: ptr[int64](2e6), CompletionTokens: ptr[int64](0)}
+	cut := e
+	cut.PromptTokens, cut.ErrorCode, cut.UsageEstimated = ptr[int64](1e6), "client_closed", true
+	unpriced := cut
+	unpriced.Model = "b"
+	if err := db.AddLog(ctx, []LogEntry{e, cut, unpriced}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := db.LogSummary(ctx, ByProvider, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := LogGroup{Key: "openai", Requests: 3, Errors: 2, PromptTokens: 4e6, CostUSD: 3, EstimatedCostUSD: 1, UnpricedRequests: 1}
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("summary = %+v, want %+v", got, want)
+	}
+
+	rows, err := db.Log(ctx, LogQuery{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rows[0].UsageEstimated || !rows[1].UsageEstimated || rows[2].UsageEstimated {
+		t.Errorf("rows = %+v, want the two interrupted ones estimated", rows)
+	}
+}

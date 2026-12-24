@@ -12,6 +12,7 @@ import (
 
 	"github.com/robertkozinov/llm-hub/core/internal/llm"
 	"github.com/robertkozinov/llm-hub/core/internal/provider"
+	"github.com/robertkozinov/llm-hub/core/internal/provider/metered"
 	"github.com/robertkozinov/llm-hub/core/internal/sse"
 	"github.com/robertkozinov/llm-hub/core/internal/store"
 )
@@ -77,12 +78,14 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request, conn provide
 	// The adapter always asks the provider for usage; the client gets it only if it asked too.
 	wantUsage := req.StreamOptions != nil && req.StreamOptions.IncludeUsage
 
-	stream, err := s.Adapter.ChatStream(r.Context(), conn, req)
+	upstream, err := s.Adapter.ChatStream(r.Context(), conn, req)
 	if err != nil {
 		s.providerFailed(w, r, conn.Code, err)
 		return
 	}
+	stream := metered.New(upstream, req)
 	defer stream.Close() // also cancels the provider request if the client left
+	defer func() { ri.usage, ri.estimated = stream.Usage() }()
 
 	sw, err := sse.NewWriter(w, s.KeepAliveInterval)
 	if err != nil {
@@ -115,9 +118,6 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request, conn provide
 		}
 		if ri.firstToken == 0 {
 			ri.firstToken = max(time.Since(start), time.Millisecond) // zero means "no chunk yet"
-		}
-		if chunk.Usage != nil {
-			ri.usage = chunk.Usage
 		}
 		if !wantUsage {
 			if len(chunk.Choices) == 0 && chunk.Usage != nil {
@@ -198,12 +198,18 @@ func logEntry(start time.Time, status int, ri *requestInfo) store.LogEntry {
 		ms := ri.firstToken.Milliseconds()
 		e.FirstTokenMS = &ms
 	}
-	if u := ri.usage; u != nil {
-		prompt, completion := int64(u.PromptTokens), int64(u.CompletionTokens)
-		e.PromptTokens, e.CompletionTokens = &prompt, &completion
-		e.CachedTokens = cachedTokens(u)
-	}
+	setUsage(&e, ri.usage, ri.estimated)
 	return e
+}
+
+func setUsage(e *store.LogEntry, u *llm.Usage, estimated bool) {
+	if u == nil {
+		return
+	}
+	prompt, completion := int64(u.PromptTokens), int64(u.CompletionTokens)
+	e.PromptTokens, e.CompletionTokens = &prompt, &completion
+	e.CachedTokens = cachedTokens(u)
+	e.UsageEstimated = estimated
 }
 
 // cachedTokens reads usage.prompt_tokens_details.cached_tokens, which OpenAI and our

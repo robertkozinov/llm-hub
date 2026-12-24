@@ -218,13 +218,14 @@
 {"data": [{
   "id": 981, "created_at": "2026-12-04T10:15:30Z", "provider": "openai", "model": "gpt-4o",
   "client": "cursor", "stream": true, "status": 200, "error_code": null,
-  "prompt_tokens": 1200, "completion_tokens": 300, "cost_usd": 0.006,
+  "prompt_tokens": 1200, "completion_tokens": 300, "usage_estimated": false, "cost_usd": 0.006,
   "first_token_ms": 420, "latency_ms": 3100
 }]}
 ```
 - `status` — HTTP-код ответа; 499 — клиент ушёл до ответа.
 - `error_code` — `code` ошибки (или `type`, если кода нет); среди них `client_closed` — клиент ушёл посреди потока.
-- `cost_usd` — `null`, если цена модели неизвестна.
+- `usage_estimated` — `true`, если стрим прервался до итогового `usage`: токены, а с ними и `cost_usd`, приблизительные (ADR 18).
+- `cost_usd` — `null`, если неизвестна цена модели или нет токенов.
 
 Ошибка: 400 `invalid_parameter`.
 
@@ -234,10 +235,10 @@
 {"by": "model", "data": [{
   "key": "openai/gpt-4o", "requests": 120, "errors": 3,
   "prompt_tokens": 150000, "completion_tokens": 40000,
-  "cost_usd": 0.775, "unpriced_requests": 0, "avg_latency_ms": 2800
+  "cost_usd": 0.775, "estimated_cost_usd": 0.012, "unpriced_requests": 0, "avg_latency_ms": 2800
 }]}
 ```
-`cost_usd` — сумма известных стоимостей; `unpriced_requests` — запросы, у которых цены нет и которые в сумму не вошли. Если `unpriced_requests == requests`, цена не известна ни у одного запроса: `cost_usd` тогда 0, но это «неизвестно», а не «бесплатно» (`llmhub log --by` показывает `-`).
+`cost_usd` — сумма известных стоимостей; `estimated_cost_usd` — её приблизительная часть, от прерванных стримов (ADR 18); `unpriced_requests` — запросы, у которых цены нет и которые в сумму не вошли. Если `unpriced_requests == requests`, цена не известна ни у одного запроса: `cost_usd` тогда 0, но это «неизвестно», а не «бесплатно» (`llmhub log --by` показывает `-`).
 
 Ошибка: 400 `invalid_parameter`.
 

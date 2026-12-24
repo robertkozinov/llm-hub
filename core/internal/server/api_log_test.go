@@ -230,7 +230,7 @@ func TestLogAPI(t *testing.T) {
 		t.Fatalf("GET /api/log: %s", body)
 	}
 	newest := list.Data[0]
-	if newest["error_code"] != "model_not_found" || newest["cost_usd"] != nil || newest["provider"] != "" {
+	if newest["error_code"] != "model_not_found" || newest["cost_usd"] != nil || newest["provider"] != "" || newest["usage_estimated"] != false {
 		t.Errorf("newest = %v", newest)
 	}
 	if list.Data[1]["error_code"] != nil || list.Data[1]["cost_usd"] == nil || list.Data[1]["client"] != "llmhub" {
@@ -247,8 +247,8 @@ func TestLogAPI(t *testing.T) {
 		t.Fatalf("summary: %d %s", resp.StatusCode, body)
 	}
 	jsonEqual(t, []byte(`{"by":"provider","data":[
-		{"key":"fake","requests":3,"errors":0,"prompt_tokens":15,"completion_tokens":21,"cost_usd":0.000057,"unpriced_requests":0,"avg_latency_ms":0},
-		{"key":"","requests":1,"errors":1,"prompt_tokens":0,"completion_tokens":0,"cost_usd":0,"unpriced_requests":1,"avg_latency_ms":0}]}`),
+		{"key":"fake","requests":3,"errors":0,"prompt_tokens":15,"completion_tokens":21,"cost_usd":0.000057,"estimated_cost_usd":0,"unpriced_requests":0,"avg_latency_ms":0},
+		{"key":"","requests":1,"errors":1,"prompt_tokens":0,"completion_tokens":0,"cost_usd":0,"estimated_cost_usd":0,"unpriced_requests":1,"avg_latency_ms":0}]}`),
 		zeroLatency(t, body))
 }
 

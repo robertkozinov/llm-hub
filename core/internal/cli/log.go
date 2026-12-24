@@ -66,6 +66,7 @@ type logResponse struct {
 		ErrorCode        *string   `json:"error_code"`
 		PromptTokens     *int64    `json:"prompt_tokens"`
 		CompletionTokens *int64    `json:"completion_tokens"`
+		UsageEstimated   bool      `json:"usage_estimated"`
 		CostUSD          *float64  `json:"cost_usd"`
 		FirstTokenMS     *int64    `json:"first_token_ms"`
 		LatencyMS        int64     `json:"latency_ms"`
@@ -84,6 +85,7 @@ type summaryRow struct {
 	PromptTokens     int64   `json:"prompt_tokens"`
 	CompletionTokens int64   `json:"completion_tokens"`
 	CostUSD          float64 `json:"cost_usd"`
+	EstimatedCostUSD float64 `json:"estimated_cost_usd"`
 	UnpricedRequests int64   `json:"unpriced_requests"`
 	AvgLatencyMS     int64   `json:"avg_latency_ms"`
 }
@@ -106,13 +108,20 @@ func printLog(out io.Writer, res logResponse) error {
 		if e.ErrorCode != nil {
 			status += " " + *e.ErrorCode
 		}
+		approx, price := "", cost(e.CostUSD)
+		if e.UsageEstimated {
+			approx = "~"
+			if e.CostUSD != nil {
+				price = "~" + price
+			}
+		}
 		first := "-"
 		if e.FirstTokenMS != nil {
 			first = ms(*e.FirstTokenMS)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s/%s\t%s\t%s\t%s\n",
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s%s/%s\t%s\t%s\t%s\n",
 			e.CreatedAt.Local().Format("01-02 15:04:05"), model, e.Client, status,
-			count(e.PromptTokens), count(e.CompletionTokens), cost(e.CostUSD), first, ms(e.LatencyMS))
+			approx, count(e.PromptTokens), count(e.CompletionTokens), price, first, ms(e.LatencyMS))
 	}
 	return tw.Flush()
 }
@@ -142,6 +151,7 @@ func printSummary(out io.Writer, res summaryResponse) error {
 		total.Requests += g.Requests
 		total.UnpricedRequests += g.UnpricedRequests
 		total.CostUSD += g.CostUSD
+		total.EstimatedCostUSD += g.EstimatedCostUSD
 		fmt.Fprintf(tw, "%s\t%d\t%d\t%d/%d\t%s\t%s\n", key, g.Requests, g.Errors,
 			g.PromptTokens, g.CompletionTokens, c, ms(g.AvgLatencyMS))
 	}
@@ -149,6 +159,9 @@ func printSummary(out io.Writer, res summaryResponse) error {
 		return err
 	}
 	fmt.Fprintf(out, "Total cost: %s\n", summaryCost(total))
+	if total.EstimatedCostUSD > 0 {
+		fmt.Fprintf(out, "~ $%.4f of it is an estimate: interrupted streams do not report their tokens\n", total.EstimatedCostUSD)
+	}
 	if someUnpriced {
 		fmt.Fprintln(out, "* some requests have no known price and are not counted")
 	}
@@ -159,16 +172,20 @@ func printSummary(out io.Writer, res summaryResponse) error {
 }
 
 // summaryCost: "-" when no request of the row has a known price, so that an unknown
-// price does not read as free; "*" when only some of them have one.
+// price does not read as free; "*" when only some of them have one; "~" when a part of
+// the cost is an estimate.
 func summaryCost(g summaryRow) string {
-	switch {
-	case g.UnpricedRequests >= g.Requests:
+	if g.UnpricedRequests >= g.Requests {
 		return "-"
-	case g.UnpricedRequests > 0:
-		return fmt.Sprintf("$%.4f*", g.CostUSD)
-	default:
-		return fmt.Sprintf("$%.4f", g.CostUSD)
 	}
+	s := fmt.Sprintf("$%.4f", g.CostUSD)
+	if g.EstimatedCostUSD > 0 {
+		s = "~" + s
+	}
+	if g.UnpricedRequests > 0 {
+		s += "*"
+	}
+	return s
 }
 
 func count(n *int64) string {
