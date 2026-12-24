@@ -26,7 +26,8 @@ type logRow struct {
 	ErrorCode        *string   `json:"error_code"`
 	PromptTokens     *int64    `json:"prompt_tokens"`
 	CompletionTokens *int64    `json:"completion_tokens"`
-	CostUSD          *float64  `json:"cost_usd"` // null: the price is unknown
+	UsageEstimated   bool      `json:"usage_estimated"` // tokens and cost are approximate
+	CostUSD          *float64  `json:"cost_usd"`        // null: the price is unknown
 	FirstTokenMS     *int64    `json:"first_token_ms"`
 	LatencyMS        int64     `json:"latency_ms"`
 }
@@ -60,7 +61,7 @@ func (s *Server) listLog(w http.ResponseWriter, r *http.Request) {
 		rows[i] = logRow{
 			ID: e.ID, CreatedAt: e.CreatedAt.UTC(), Provider: e.Provider, Model: e.Model, Client: e.Client,
 			Stream: e.Stream, Status: e.Status, PromptTokens: e.PromptTokens, CompletionTokens: e.CompletionTokens,
-			CostUSD: e.CostUSD, FirstTokenMS: e.FirstTokenMS, LatencyMS: e.LatencyMS,
+			UsageEstimated: e.UsageEstimated, CostUSD: e.CostUSD, FirstTokenMS: e.FirstTokenMS, LatencyMS: e.LatencyMS,
 		}
 		if e.ErrorCode != "" {
 			rows[i].ErrorCode = &e.ErrorCode
@@ -75,8 +76,9 @@ type logGroupView struct {
 	Errors           int64   `json:"errors"`
 	PromptTokens     int64   `json:"prompt_tokens"`
 	CompletionTokens int64   `json:"completion_tokens"`
-	CostUSD          float64 `json:"cost_usd"`          // sum of the known costs
-	UnpricedRequests int64   `json:"unpriced_requests"` // requests not in cost_usd: price unknown
+	CostUSD          float64 `json:"cost_usd"`           // sum of the known costs
+	EstimatedCostUSD float64 `json:"estimated_cost_usd"` // the approximate part of cost_usd
+	UnpricedRequests int64   `json:"unpriced_requests"`  // requests not in cost_usd: price unknown
 	AvgLatencyMS     int64   `json:"avg_latency_ms"`
 }
 

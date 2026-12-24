@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -98,5 +99,41 @@ func TestPrintSummaryCost(t *testing.T) {
 				t.Errorf("want note %q in:\n%s", tt.wantNote, out)
 			}
 		})
+	}
+}
+
+func TestPrintLog_Estimated(t *testing.T) {
+	var res logResponse
+	err := json.Unmarshal([]byte(`{"data":[
+		{"provider":"p","model":"exact","prompt_tokens":10,"completion_tokens":20,"cost_usd":0.5},
+		{"provider":"p","model":"cut","prompt_tokens":11,"completion_tokens":21,"cost_usd":0.25,"usage_estimated":true},
+		{"provider":"p","model":"unpriced","prompt_tokens":12,"completion_tokens":22,"usage_estimated":true}]}`), &res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	if err := printLog(&b, res); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{" 10/20 ", " $0.5000 ", " ~11/21 ", " ~$0.2500 ", " ~12/22 ", " ? "} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("want %q in:\n%s", want, b.String())
+		}
+	}
+}
+
+func TestPrintSummary_Estimated(t *testing.T) {
+	res := summaryResponse{By: "model", Data: []summaryRow{
+		{Key: "p/a", Requests: 100, CostUSD: 2.3, EstimatedCostUSD: 0.3},
+		{Key: "p/b", Requests: 2, CostUSD: 1, UnpricedRequests: 1},
+	}}
+	var b strings.Builder
+	if err := printSummary(&b, res); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{" ~$2.3000 ", " $1.0000* ", "Total cost: ~$3.3000*\n", "~ $0.3000 of it is an estimate"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("want %q in:\n%s", want, b.String())
+		}
 	}
 }
